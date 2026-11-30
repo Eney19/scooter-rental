@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit } from "@/lib/pricing";
-import { loadCourierDebtLedger } from "@/lib/debt";
+import { daysOverdue } from "@/lib/pricing";
+import { computePaymentQuoteById } from "@/lib/quote";
 import { isPaused, resumeExpiredPauses } from "@/lib/pause";
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
@@ -66,12 +66,17 @@ export async function GET(req: NextRequest) {
       const late = daysOverdue(sub.expires_at);
       if (late < 1) continue;
 
-      const baseAmount = getWeeklyPrice(courier);
+      // Сума — з того самого розрахунку, що й кнопка «Оплатити» в боті та
+      // онлайн-інвойс (@/lib/quote): оренда (не менше тижневого тарифу) +
+      // пеня. Раніше тут був лише борг із леджера без мінімуму — курʼєр, що
+      // прострочив на день, отримував "Сума до сплати: 300 грн".
+      const quote = await computePaymentQuoteById(courier.id);
+      if (!quote) continue;
       const noPenalty = !!courier.no_penalty;
-      const ledger = await loadCourierDebtLedger(courier.id, baseAmount, courier.subscription_start_date, null, noPenalty, resolveDeposit(courier, true));
-      const penalty = ledger.penalty;
-      const total = ledger.totalOwed;
-      const breakdown = noPenalty ? "" : ` (${ledger.remainingDebt} + ${penalty} пеня)`;
+      const penalty = quote.penalty;
+      const total = quote.total;
+      const breakdown = penalty > 0 ? ` (оренда ${quote.rentDue} + пеня ${penalty})` : "";
+      const ledger = { daysLate: quote.daysLate };
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://powerdrive.in.ua";
       const payUrl = `${appUrl}/payment/${sub.courier_id}`;
 

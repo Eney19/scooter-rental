@@ -3,14 +3,11 @@ import { supabaseAdmin } from "@/lib/supabase";
 import {
   getWeeklyPrice,
   daysOverdue,
-  getBatteryWeeklyPrice,
   resolveDeposit,
   DEBT_PENALTY_PER_DAY,
-  splitRentForDisplay,
-  rentDueNow,
 } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
-import { shouldChargeDeposit } from "@/lib/rental-history";
+import { computePaymentQuote } from "@/lib/quote";
 import { isPaused } from "@/lib/pause";
 
 // Показує адміну той самий текст (борг + сума до оплати), що курʼєр бачить
@@ -42,20 +39,9 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    // Той самий запит, що й у getQuote — лише активні підписки.
-    const { data: lastActive } = await supabaseAdmin
-      .from("subscriptions")
-      .select("expires_at")
-      .eq("courier_id", courierId)
-      .eq("status", "active")
-      .order("expires_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
     const status = courier.status || "pending";
     const paused = isPaused(courier);
     const weeklyPrice = getWeeklyPrice(courier);
-    const batteryAmount = getBatteryWeeklyPrice(courier.battery_types);
 
     let debt: {
       rentDays: number;
@@ -86,28 +72,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const late = lastActive ? daysOverdue(lastActive.expires_at) : 0;
-    const useManualOverrideQuote = status === "debtor" && courier.debt_auto === false && typeof courier.debt_amount === "number";
-    let rentOwedQuote = weeklyPrice;
-    let penaltyQuote = 0;
-    if (useManualOverrideQuote) {
-      rentOwedQuote = courier.debt_amount as number;
-    } else if (late > 0) {
-      const ledger = await loadCourierDebtLedger(courierId, weeklyPrice, courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true));
-      rentOwedQuote = rentDueNow(weeklyPrice, ledger.remainingDebt);
-      penaltyQuote = ledger.penalty;
-    }
-    const firstPayment = await shouldChargeDeposit(courierId);
-    const deposit = resolveDeposit(courier, firstPayment);
-    const quoteSplit = splitRentForDisplay(courier.rental_type, rentOwedQuote, batteryAmount);
-
+    // Та сама функція, що й у боті (кнопка «Оплатити»), інвойсі й нагадуваннях.
+    const q = await computePaymentQuote({ ...courier, id: courierId });
     const quote = {
-      scooterAmount: quoteSplit.scooterAmount,
-      batteryAmount: quoteSplit.batteryAmount,
-      penalty: penaltyQuote,
-      penaltyDays: penaltyQuote > 0 ? Math.round(penaltyQuote / DEBT_PENALTY_PER_DAY) : 0,
-      deposit,
-      total: rentOwedQuote + penaltyQuote + deposit,
+      scooterAmount: q.scooterAmount,
+      batteryAmount: q.batteryAmount,
+      penalty: q.penalty,
+      penaltyDays: q.penaltyDays,
+      deposit: q.deposit,
+      total: q.total,
     };
 
     return NextResponse.json({

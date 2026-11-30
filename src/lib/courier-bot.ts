@@ -7,11 +7,10 @@ import {
   getWeeklyPrice,
   daysOverdue,
   DEBT_PENALTY_PER_DAY,
-  splitRentForDisplay,
-  rentDueNow,
+  getScooterWeeklyPrice,
 } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
-import { shouldChargeDeposit } from "@/lib/rental-history";
+import { computePaymentQuote } from "@/lib/quote";
 import { requestCashPayment } from "@/lib/cash-request";
 import { isPaused } from "@/lib/pause";
 
@@ -238,48 +237,10 @@ async function clearState(courierId: string) {
 
 // ───────────────────────── Payment quote ─────────────────────────
 
-// Та сама логіка суми, що й у /api/monopay/create — щоб кнопка в боті завжди
-// показувала те саме, що буде на сторінці оплати.
+// Сума до оплати — з єдиного спільного розрахунку (@/lib/quote), який
+// використовують і онлайн-інвойс, і нагадування, і прев'ю в адмінці.
 async function getQuote(courier: Courier) {
-  const baseWeekly = getWeeklyPrice(courier);
-  const batteryAmount = getBatteryWeeklyPrice(courier.battery_types);
-
-  const { data: lastActive } = await supabaseAdmin
-    .from("subscriptions")
-    .select("expires_at")
-    .eq("courier_id", courier.id)
-    .eq("status", "active")
-    .order("expires_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const late = lastActive ? daysOverdue(lastActive.expires_at) : 0;
-  // Якщо адмін вручну зафіксував суму боргу (debt_auto=false) — довіряємо їй.
-  // Інакше, якщо прострочено — рахуємо наживо з повної історії платежів
-  // (Нараховано − Оплачено + Пеня, та сама формула, що й /api/monopay/create);
-  // якщо не прострочено — звичайний тижневий тариф.
-  const useManualOverride = courier.status === "debtor" && courier.debt_auto === false && typeof courier.debt_amount === "number";
-  let rentOwed = baseWeekly;
-  let penalty = 0;
-  if (useManualOverride) {
-    rentOwed = courier.debt_amount as number;
-  } else if (late > 0) {
-    const ledger = await loadCourierDebtLedger(courier.id, baseWeekly, courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true));
-    rentOwed = rentDueNow(baseWeekly, ledger.remainingDebt);
-    penalty = ledger.penalty;
-  }
-
-  const first = await shouldChargeDeposit(courier.id);
-  const deposit = resolveDeposit(courier, first);
-  const split = splitRentForDisplay(courier.rental_type, rentOwed, batteryAmount);
-
-  return {
-    scooterAmount: split.scooterAmount,
-    batteryAmount: split.batteryAmount,
-    penalty,
-    deposit,
-    total: rentOwed + penalty + deposit,
-  };
+  return computePaymentQuote(courier);
 }
 
 // ───────────────────────── Screens ─────────────────────────
@@ -555,9 +516,10 @@ function draftTotal(d: Draft): number {
 
 function initialDraft(c: Courier): Draft {
   const batteries = Array.isArray(c.battery_types) ? c.battery_types : [];
-  const batteryPrice = getBatteryWeeklyPrice(batteries);
-  const storedTotal = c.weekly_price && c.weekly_price > 0 ? c.weekly_price : 0;
-  const base = storedTotal - batteryPrice >= MIN_PRICE ? storedTotal - batteryPrice : 2400;
+  // couriers.weekly_price — лише тариф скутера (акумулятор додається окремо),
+  // тож віднімати з нього ціну акумулятора вже не треба.
+  const scooterRate = getScooterWeeklyPrice(c);
+  const base = scooterRate >= MIN_PRICE ? scooterRate : 2400;
   return {
     city: c.city && CITIES.includes(c.city) ? c.city : CITIES[0],
     base,
@@ -641,7 +603,6 @@ async function commitPlan(chatId: number, messageId: number, courier: Courier, s
     await show(chatId, messageId, "Сесія редагування застаріла. Натисніть «💳 Оплатити» ще раз.");
     return;
   }
-  const total = draftTotal(d);
   if (d.base < MIN_PRICE || d.base > MAX_PRICE) {
     await show(chatId, messageId, "Некоректна ціна. Натисніть «💳 Оплатити» і спробуйте ще раз.");
     return;
@@ -668,7 +629,8 @@ async function commitPlan(chatId: number, messageId: number, courier: Courier, s
   const { error } = await supabaseAdmin
     .from("couriers")
     .update({
-      weekly_price: total,
+      // Лише тариф скутера; загальний (скутер + акумулятор) рахує getWeeklyPrice.
+      weekly_price: d.base,
       scooter_model: d.model,
       battery_types: d.batteries,
       ...(state.mode === "react" ? { city: d.city } : {}),

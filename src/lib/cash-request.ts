@@ -1,6 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, resolveDeposit, getBatteryWeeklyPrice, splitRentForDisplay } from "@/lib/pricing";
-import { shouldChargeDeposit } from "@/lib/rental-history";
+import { computePaymentQuoteById } from "@/lib/quote";
 import { getAdminChatIds } from "@/lib/telegram";
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
@@ -19,14 +18,16 @@ export async function requestCashPayment(courierId: string): Promise<{ ok: boole
 
   if (error || !courier) return { ok: false, error: "Кур'єра не знайдено" };
 
-  const rentAmount = getWeeklyPrice(courier);
-  // Лише для інформації адміну — скільки готівки очікувати, з завдатком за
-  // скутер, якщо це перша оплата курʼєра (сам завдаток по містах — @lib/pricing).
-  const firstPayment = await shouldChargeDeposit(courierId);
-  const deposit = resolveDeposit(courier, firstPayment);
-  const batteryAmount = getBatteryWeeklyPrice(courier.battery_types);
-  const split = splitRentForDisplay(courier.rental_type, rentAmount, batteryAmount);
-  const amount = rentAmount + deposit;
+  // Скільки готівки очікувати — та сама сума, що й у кнопці «Оплатити» в
+  // боті (@/lib/quote): оренда (не менше тижня, або весь борг) + пеня +
+  // завдаток при новому взятті. Раніше тут завжди був рівно тижневий тариф,
+  // навіть коли курʼєр мав борг.
+  const quote = await computePaymentQuoteById(courierId);
+  if (!quote) return { ok: false, error: "Кур'єра не знайдено" };
+  const split = { scooterAmount: quote.scooterAmount, batteryAmount: quote.batteryAmount };
+  const deposit = quote.deposit;
+  const penalty = quote.penalty;
+  const amount = quote.total;
 
   const adminChatIds = getAdminChatIds();
   if (!BOT_TOKEN || adminChatIds.length === 0) return { ok: false, error: "Бот не налаштований" };
@@ -42,10 +43,11 @@ export async function requestCashPayment(courierId: string): Promise<{ ok: boole
         text:
           "💵 <b>Кур'єр обрав оплату готівкою на місці</b>\n\n" +
           `${courier.full_name}\n${courier.phone}\n${courier.city || ""}\n` +
-          (split.batteryAmount > 0 || deposit > 0
+          (split.batteryAmount > 0 || deposit > 0 || penalty > 0
             ? [
                 ...(split.scooterAmount > 0 ? [`оренда скутера ${split.scooterAmount} грн`] : []),
                 ...(split.batteryAmount > 0 ? [`оренда акумулятора ${split.batteryAmount} грн`] : []),
+                ...(penalty > 0 ? [`пеня ${penalty} грн`] : []),
                 ...(deposit > 0 ? [`завдаток за скутер ${deposit} грн`] : []),
               ].join(" + ") + ` = <b>${amount} грн</b>\n\n`
             : `${amount} грн/тиж\n\n`) +

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { computePaymentQuoteById } from "@/lib/quote";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getAdminChatIds } from "@/lib/telegram";
 import { isPaused, resumeExpiredPauses } from "@/lib/pause";
@@ -83,6 +84,17 @@ export async function GET(req: NextRequest) {
       if (isPaused(courier)) continue;
 
       const expiresDate = new Date(sub.expires_at).toLocaleDateString("uk-UA");
+      // Сума — з того самого розрахунку, що й кнопка «Оплатити» в боті та
+      // онлайн-інвойс (@/lib/quote). Раніше тут бралась сума ОСТАННЬОГО
+      // платежу (subscriptions.amount) — разом із завдатком першої оплати,
+      // тож курʼєр бачив, напр., 3500 грн замість тарифу 2100.
+      const quote = await computePaymentQuoteById(sub.courier_id);
+      if (!quote) continue;
+      const parts: string[] = [];
+      if (quote.scooterAmount > 0) parts.push(`скутер ${quote.scooterAmount}`);
+      if (quote.batteryAmount > 0) parts.push(`акумулятор ${quote.batteryAmount}`);
+      if (quote.deposit > 0) parts.push(`завдаток ${quote.deposit}`);
+      const breakdown = parts.length > 1 ? ` (${parts.join(" + ")})` : "";
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://powerdrive.in.ua";
       const payUrl = `${appUrl}/payment/${sub.courier_id}`;
 
@@ -93,7 +105,7 @@ export async function GET(req: NextRequest) {
           `⏰ <b>Нагадування про оплату оренди</b>\n\n` +
           `Ваша підписка на електроскутер PowerDrive закінчується <b>${expiresDate}</b>.\n\n` +
           `Будь ласка, оплатіть наступний тиждень оренди, щоб продовжити користування скутером.\n\n` +
-          `💰 Сума: <b>${sub.amount} грн / 7 днів</b>\n\n` +
+          `💰 Сума: <b>${quote.total} грн / 7 днів</b>${breakdown}\n\n` +
           `<a href="${payUrl}">💳 Оплатити онлайн</a>\n\n` +
           `Або зверніться до адміністратора для оплати готівкою.`
         );
@@ -113,7 +125,7 @@ export async function GET(req: NextRequest) {
             `Телефон: ${courier.phone}\n` +
             `Місто: ${courier.city || "—"}\n` +
             `Підписка до: <b>${expiresDate}</b>\n` +
-            `Сума: <b>${sub.amount} грн</b>\n\n` +
+            `Сума: <b>${quote.total} грн</b>${breakdown}\n\n` +
             `${courier.telegram_chat_id ? "✅ Нагадування надіслано курʼєру" : "⚠️ Курʼєр не підключив Telegram"}`,
             "💵 Позначити оплату готівкою",
             callbackData

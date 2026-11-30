@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, getBatteryLabels, batteryAmountForLedger, PENALTY_PAYMENT_TYPE, rentDueNow } from "@/lib/pricing";
-import { loadCourierDebtLedger } from "@/lib/debt";
-import { shouldChargeDeposit } from "@/lib/rental-history";
+import { getBatteryWeeklyPrice, getBatteryLabels, batteryAmountForLedger, PENALTY_PAYMENT_TYPE } from "@/lib/pricing";
+import { computePaymentQuote } from "@/lib/quote";
 
 const MONOBANK_TOKEN = process.env.MONOBANK_TOKEN!;
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://powerdrive.in.ua";
@@ -34,42 +33,17 @@ export async function POST(req: NextRequest) {
     }, { status: 403 });
   }
 
-  const baseAmount = getWeeklyPrice(courier);
   const batteryWeeklyPrice = getBatteryWeeklyPrice(courier.battery_types);
   const batteryLabels = getBatteryLabels(courier.battery_types);
 
-  const { data: overdueSub } = await supabaseAdmin
-    .from("subscriptions")
-    .select("expires_at")
-    .eq("courier_id", courierId)
-    .eq("status", "active")
-    .order("expires_at", { ascending: false })
-    .limit(1)
-    .single();
-
-  const late = overdueSub ? daysOverdue(overdueSub.expires_at) : 0;
-  // Якщо адмін вручну зафіксував суму боргу (debt_auto=false) — довіряємо їй.
-  // Інакше, якщо прострочено — рахуємо наживо з повної історії платежів
-  // (Нараховано − Оплачено + Пеня), а не лише з поточного тижня; якщо ще
-  // не прострочено — звичайний тижневий тариф, як і раніше.
-  // Пеня — окремим платежем (type "penalty", окремий рядок з reference
-  // "<reference>_penalty"), щоб вона не перетворювалась на "оплачені" дні
-  // оренди. Сума інвойсу для курʼєра не змінюється (оренда + пеня + завдаток).
-  const manualDebt = courier.status === "debtor" && courier.debt_auto === false && typeof courier.debt_amount === "number";
-  const debtLedger = !manualDebt && late > 0
-    ? await loadCourierDebtLedger(courierId, baseAmount, courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true))
-    : null;
-  const rentAmount = manualDebt
-    ? (courier.debt_amount as number)
-    : debtLedger
-      ? rentDueNow(baseAmount, debtLedger.remainingDebt)
-      : baseAmount;
-  const penaltyAmount = debtLedger ? debtLedger.penalty : 0;
-
-  // Завдаток стягується на кожне нове взяття скутера (коли в кур'єра зараз
-  // немає відкритого періоду оренди), а не лише раз за все життя акаунта.
-  const chargeDeposit = await shouldChargeDeposit(courierId);
-  const deposit = resolveDeposit(courier, chargeDeposit);
+  // Сума — з єдиного спільного розрахунку (@/lib/quote), тож інвойс завжди
+  // збігається з тим, що курʼєр бачить у боті й у нагадуваннях. Пеня —
+  // окремим платежем (type "penalty", рядок "<reference>_penalty"), щоб вона
+  // не перетворювалась на "оплачені" дні оренди; сума інвойсу та сама.
+  const quote = await computePaymentQuote({ ...courier, id: courierId });
+  const rentAmount = quote.rentDue;
+  const penaltyAmount = quote.penalty;
+  const deposit = quote.deposit;
 
   const amountUAH = rentAmount + penaltyAmount + deposit;
   // Курʼєр "лише акумулятор" не орендує скутер узагалі — не підписуємо

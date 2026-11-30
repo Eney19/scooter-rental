@@ -8,6 +8,7 @@ import {
   daysOverdue,
   DEBT_PENALTY_PER_DAY,
   splitRentForDisplay,
+  rentDueNow,
 } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
 import { shouldChargeDeposit } from "@/lib/rental-history";
@@ -264,7 +265,7 @@ async function getQuote(courier: Courier) {
     rentOwed = courier.debt_amount as number;
   } else if (late > 0) {
     const ledger = await loadCourierDebtLedger(courier.id, baseWeekly, courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true));
-    rentOwed = ledger.remainingDebt;
+    rentOwed = rentDueNow(baseWeekly, ledger.remainingDebt);
     penalty = ledger.penalty;
   }
 

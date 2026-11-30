@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, calculateDebtSince, splitRentForDisplay, batteryAmountForLedger, computePaidThrough, PENALTY_PAYMENT_TYPE } from "@/lib/pricing";
+import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, calculateDebtSince, splitRentForDisplay, batteryAmountForLedger, computePaidThrough, PENALTY_PAYMENT_TYPE, rentDueNow } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
 import { activateCourier } from "@/lib/subscription";
 import { openRentalPeriod, shouldChargeDeposit } from "@/lib/rental-history";
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     const debtLedger = late > 0
       ? await loadCourierDebtLedger(courierId, getWeeklyPrice(courier), courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true))
       : null;
-    const fullRentOwed = debtLedger ? debtLedger.remainingDebt : getWeeklyPrice(courier);
+    const fullRentOwed = debtLedger ? rentDueNow(getWeeklyPrice(courier), debtLedger.remainingDebt) : getWeeklyPrice(courier);
     const rentAmount = typeof rentOverride === "number" ? rentOverride : fullRentOwed;
     const deposit = typeof depositOverride === "number" ? depositOverride : resolveDeposit(courier, firstPayment);
     const batteryAmount = getBatteryWeeklyPrice(courier.battery_types);

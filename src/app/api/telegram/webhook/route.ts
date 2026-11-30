@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, splitRentForDisplay, batteryAmountForLedger, PENALTY_PAYMENT_TYPE } from "@/lib/pricing";
+import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, splitRentForDisplay, batteryAmountForLedger, PENALTY_PAYMENT_TYPE, rentDueNow } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
 import { nextExpiryFrom, activateCourier } from "@/lib/subscription";
 import { openRentalPeriod, shouldChargeDeposit } from "@/lib/rental-history";
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
         const debtLedger = late > 0
           ? await loadCourierDebtLedger(courierId, getWeeklyPrice(courier), courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true))
           : null;
-        const rentAmount = debtLedger ? debtLedger.remainingDebt : getWeeklyPrice(courier);
+        const rentAmount = debtLedger ? rentDueNow(getWeeklyPrice(courier), debtLedger.remainingDebt) : getWeeklyPrice(courier);
         const penaltyAmount = debtLedger ? debtLedger.penalty : 0;
         // Завдаток за скутер — на кожне нове взяття скутера (коли немає
         // відкритого періоду оренди), залежить від міста.

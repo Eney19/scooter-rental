@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, getBatteryLabels, batteryAmountForLedger, PENALTY_PAYMENT_TYPE } from "@/lib/pricing";
+import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, getBatteryLabels, batteryAmountForLedger, PENALTY_PAYMENT_TYPE, rentDueNow } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
 import { shouldChargeDeposit } from "@/lib/rental-history";
 
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
   const rentAmount = manualDebt
     ? (courier.debt_amount as number)
     : debtLedger
-      ? debtLedger.remainingDebt
+      ? rentDueNow(baseAmount, debtLedger.remainingDebt)
       : baseAmount;
   const penaltyAmount = debtLedger ? debtLedger.penalty : 0;
 
@@ -129,6 +129,14 @@ export async function POST(req: NextRequest) {
 
     if (!response.ok || !data.pageUrl) {
       console.error("Monobank invoice creation failed:", data);
+      // Інвойс не створено — рядки, вставлені вище як "pending", інакше
+      // назавжди висіли б в адмінці як "⏳ Застаріла", ніби курʼєр почав і
+      // кинув оплату.
+      await supabaseAdmin
+        .from("payments")
+        .update({ status: "failed" })
+        .in("wayforpay_id", [reference, `${reference}_penalty`])
+        .eq("status", "pending");
       return NextResponse.json({ success: false, error: "Помилка створення платежу" }, { status: 500 });
     }
 

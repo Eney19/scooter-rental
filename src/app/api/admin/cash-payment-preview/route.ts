@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, splitRentForDisplay } from "@/lib/pricing";
+import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, splitRentForDisplay, rentDueNow } from "@/lib/pricing";
 import { loadCourierDebtLedger } from "@/lib/debt";
 import { shouldChargeDeposit } from "@/lib/rental-history";
 
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     const ledger = late > 0
       ? await loadCourierDebtLedger(courierId, getWeeklyPrice(courier), courier.subscription_start_date, null, !!courier.no_penalty, resolveDeposit(courier, true))
       : null;
-    const rentAmount = ledger ? ledger.remainingDebt : getWeeklyPrice(courier);
+    const rentAmount = ledger ? rentDueNow(getWeeklyPrice(courier), ledger.remainingDebt) : getWeeklyPrice(courier);
     const penalty = ledger ? ledger.penalty : 0;
     const firstPayment = await shouldChargeDeposit(courierId);
     const deposit = resolveDeposit(courier, firstPayment);

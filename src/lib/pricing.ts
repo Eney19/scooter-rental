@@ -41,6 +41,16 @@ const WEEKLY_PRICE_BY_CITY: Record<string, number> = {
     return getCityScooterWeeklyPrice(courier.city);
   }
 
+  // Скільки оренди просити до оплати, коли підписка вже спливла: весь
+  // реальний борг за оренду з леджера, але НЕ менше одного повного тижневого
+  // тарифу. Без цього курʼєр, що прострочив лише день-два (статус ще
+  // "Активний" через пільговий день), бачив у боті "Оплата наперед — 300 грн
+  // за ще 7 днів" і отримував інвойс на 300 грн замість тарифу (Павлюк
+  // Максим, 30.11.2026). Пеня рахується окремо й сюди не входить.
+  export function rentDueNow(weeklyPrice: number, ledgerRemainingDebt: number): number {
+    return Math.max(weeklyPrice, ledgerRemainingDebt);
+  }
+
   export function getCityScooterWeeklyPrice(city: string | null | undefined): number {
     if (!city) return DEFAULT_WEEKLY_PRICE;
     return WEEKLY_PRICE_BY_CITY[city.trim()] ?? DEFAULT_WEEKLY_PRICE;

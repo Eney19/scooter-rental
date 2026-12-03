@@ -1275,7 +1275,7 @@ export default function AdminCouriersPage() {
 
       <div className="p-4 sm:p-6 flex flex-col lg:flex-row gap-6">
         {/* Left: list */}
-        <div className="flex-1 min-w-0">
+        <div className={selected ? "w-full lg:w-80 lg:flex-none min-w-0" : "flex-1 min-w-0"}>
           {/* Filters */}
           <div className="flex gap-3 mb-4 flex-wrap">
             <input
@@ -1350,7 +1350,7 @@ export default function AdminCouriersPage() {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-3 mb-3">
+          <div className={`${selected ? "hidden" : "grid"} grid-cols-3 gap-3 mb-3`}>
             {[
               { label: "Всього", value: activeCouriers.length, color: "text-slate-900" },
               { label: "Активних", value: activeCouriers.filter(c => c.status === "active").length, color: "text-green-600" },
@@ -1364,7 +1364,7 @@ export default function AdminCouriersPage() {
           </div>
 
           {/* Telegram stats — щоб бачити, чи спрацювала розсилка-нагадування */}
-          <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className={`${selected ? "hidden" : "grid"} grid-cols-3 gap-3 mb-4`}>
             {[
               { label: "Підключено до Telegram", value: activeCouriers.filter(c => c.telegram_chat_id).length, color: "text-sky-600" },
               {
@@ -1397,12 +1397,12 @@ export default function AdminCouriersPage() {
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50">
                     <th className="text-left px-4 py-3 text-slate-500 font-medium">Кур'єр</th>
-                    <th className="text-left px-4 py-3 text-slate-500 font-medium">Місто</th>
-                    <th className="text-left px-4 py-3 text-slate-500 font-medium">Модель електроскутера / Тариф</th>
+                    <th className={`${selected ? "hidden" : ""} text-left px-4 py-3 text-slate-500 font-medium`}>Місто</th>
+                    <th className={`${selected ? "hidden" : ""} text-left px-4 py-3 text-slate-500 font-medium`}>Модель електроскутера / Тариф</th>
                     <th className="text-left px-4 py-3 text-slate-500 font-medium">Статус</th>
-                    <th className="text-left px-4 py-3 text-slate-500 font-medium">Борг</th>
-                    <th className="text-left px-4 py-3 text-slate-500 font-medium">Договір</th>
-                    <th className="text-left px-4 py-3 text-slate-500 font-medium">{showTrash ? "Дата видалення" : "Дата"}</th>
+                    <th className={`${selected ? "hidden" : ""} text-left px-4 py-3 text-slate-500 font-medium`}>Борг</th>
+                    <th className={`${selected ? "hidden" : ""} text-left px-4 py-3 text-slate-500 font-medium`}>Договір</th>
+                    <th className={`${selected ? "hidden" : ""} text-left px-4 py-3 text-slate-500 font-medium`}>{showTrash ? "Дата видалення" : "Дата"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1415,9 +1415,10 @@ export default function AdminCouriersPage() {
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-900">{c.full_name}</div>
                         <div className="text-slate-400 text-xs">{c.phone}</div>
+                        {selected && <div className="text-slate-400 text-xs">{c.city || "—"} · {getWeeklyPrice(c)} грн/тиж</div>}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{c.city || "—"}</td>
-                      <td className="px-4 py-3">
+                      <td className={`${selected ? "hidden" : ""} px-4 py-3 text-slate-600`}>{c.city || "—"}</td>
+                      <td className={`${selected ? "hidden" : ""} px-4 py-3`}>
                         <div className="text-slate-600">{c.rental_type === "battery_only" ? "🔋 Тільки акумулятор" : (c.scooter_model || "—")}</div>
                         <div className="text-slate-400 text-xs">{getWeeklyPrice(c) ? `${getWeeklyPrice(c)} грн/тиж` : "—"}</div>
                         {getBatteryLabels(c.battery_types).length > 0 && (
@@ -1461,7 +1462,7 @@ export default function AdminCouriersPage() {
                           );
                         })()}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className={`${selected ? "hidden" : ""} px-4 py-3`}>
                         {(() => {
                           const amount = liveDebtAmount(c, paymentsForCourier(c.id));
                           return amount ? (
@@ -1471,14 +1472,14 @@ export default function AdminCouriersPage() {
                           );
                         })()}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className={`${selected ? "hidden" : ""} px-4 py-3`}>
                         {c.contract_pdf_url ? (
                           <a href={c.contract_pdf_url} target="_blank" onClick={e => e.stopPropagation()} className="text-blue-600 hover:underline text-xs">
                             📄 PDF
                           </a>
                         ) : <span className="text-slate-300 text-xs">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-slate-400 text-xs">
+                      <td className={`${selected ? "hidden" : ""} px-4 py-3 text-slate-400 text-xs`}>
                         {c.deleted_at
                           ? new Date(c.deleted_at).toLocaleDateString("uk-UA")
                           : new Date(c.created_at).toLocaleDateString("uk-UA")}
@@ -1492,22 +1493,177 @@ export default function AdminCouriersPage() {
           </div>
         </div>
 
-        {/* Right: detail panel */}
-        {selected && (
-          <div className="w-full lg:w-[28rem] shrink-0">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto">
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex-1 min-w-0">
+        {/* Right: detail panel — широка картка у 2 колонки */}
+        {selected && (() => {
+          // Борг і стан оренди одразу вгорі картки: що найважливіше видно без прокрутки.
+          const showDebtTop = selected.status === "debtor" || selected.status === "inactive";
+          const sub = subsByCourier[selected.id];
+          const paused = isPaused(selected);
+          const debtNow = selected.status === "debtor" ? (liveDebtAmount(selected, paymentsForCourier(selected.id)) || 0) : 0;
+          const daysToExpiry = sub ? Math.ceil((new Date(sub.expires_at).getTime() - Date.now()) / 86400000) : null;
+          const lastRental = rentalHistory[0];
+          const rentalWhat = (r: RentalPeriod) => r.scooter_model || (getBatteryLabels(r.battery_types).join(", ") || "—");
+          const debtSection = (
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">💸 Заборгованість</h3>
+                <div className="space-y-2">
+                  <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!selected.no_penalty}
+                      onChange={e => toggleNoPenalty(selected.id, e.target.checked)}
+                      className="mt-0.5"
+                    />
+                    <span>Не нараховувати пеню ({DEBT_PENALTY_PER_DAY} грн/день) цьому курʼєру</span>
+                  </label>
+                  <div className="flex gap-2 items-center">
+                    <span className="text-slate-400 w-24 shrink-0 text-xs">Боржник з</span>
+                    <input
+                      type="date"
+                      value={dateDraftValue(`debt-since:${selected.id}`, selected.debt_since ? selected.debt_since.slice(0, 10) : "")}
+                      onChange={e => setDateDraft(`debt-since:${selected.id}`, e.target.value)}
+                      className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                    {pendingDates[`debt-since:${selected.id}`] !== undefined && pendingDates[`debt-since:${selected.id}`] !== (selected.debt_since ? selected.debt_since.slice(0, 10) : "") && (
+                      <button onClick={() => { updateDebtSince(selected.id, pendingDates[`debt-since:${selected.id}`]); clearDateDraft(`debt-since:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
+                    )}
+                  </div>
+                  <div className="pt-1">
+                    {selected.status !== "debtor" && selected.status !== "inactive" ? (
+                      <p className="text-xs text-slate-400">Кур&apos;єр не боржник — як і в боті, борг тут не показується.</p>
+                    ) : !recalcResult ? (
+                      <p className="text-xs text-slate-300">Рахуємо борг з історії платежів...</p>
+                    ) : (
+                      <div className="bg-blue-50 border border-blue-100 rounded-lg p-2 text-xs space-y-0.5">
+                        <p className="flex justify-between text-slate-600">
+                          <span>Період оренди</span><span>{recalcResult.periodDays} {daysWord(recalcResult.periodDays)}</span>
+                        </p>
+                        <p className="flex justify-between text-slate-600">
+                          <span>Нараховано</span><span>{recalcResult.accrued} грн</span>
+                        </p>
+                        <p className="flex justify-between text-slate-600">
+                          <span>Оплачено (всього)</span><span>{recalcResult.grossPaid} грн</span>
+                        </p>
+                        {recalcResult.depositDeducted > 0 && (
+                          <p className="flex justify-between text-slate-400">
+                            <span>− Завдаток (повертається)</span><span>−{recalcResult.depositDeducted} грн</span>
+                          </p>
+                        )}
+                        <p className="flex justify-between text-slate-600">
+                          <span>Оплачено за оренду</span><span>{recalcResult.paid} грн</span>
+                        </p>
+                        <p className="flex justify-between font-medium text-slate-700">
+                          <span>Залишок боргу</span><span>{recalcResult.remainingDebt} грн</span>
+                        </p>
+                        {recalcResult.daysLate > 0 ? (
+                          <>
+                            <p className="flex justify-between text-slate-600">
+                              <span>Прострочення</span><span>{recalcResult.daysLate} {daysWord(recalcResult.daysLate)}</span>
+                            </p>
+                            <p className="flex justify-between text-slate-600">
+                              <span>{selected.no_penalty ? "Пеня вимкнена" : "Пеня"}</span><span>{recalcResult.penalty} грн</span>
+                            </p>
+                            <p className="flex justify-between font-medium text-blue-700 border-t border-blue-100 pt-0.5">
+                              <span>Разом</span><span>{recalcResult.totalOwed} грн</span>
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-emerald-600 font-medium">Прострочення немає.</p>
+                        )}
+                        <p className="text-slate-400">
+                          Оплачено по {recalcResult.paidThroughDate.toLocaleDateString("uk-UA")}; рахується від дати старту підписки по всій історії платежів (акумулятор у розрахунок не входить); поточне &quot;Борг&quot; на картці — {selected.debt_amount ?? 0} грн.
+                        </p>
+                        <button
+                          onClick={() => {
+                            if (confirm(`Застосувати перераховане: ${recalcResult.daysLate > 0 ? `борг ${recalcResult.totalOwed} грн, боржник з ${calculateDebtSince(recalcResult.paidThroughDate).toLocaleDateString("uk-UA")}` : "без боргу"}? Це перезапише поточні Статус/Боржник з/Сума боргу.`)) {
+                              applyRecalculatedDebt();
+                            }
+                          }}
+                          className="w-full mt-1 text-[11px] text-blue-600 hover:text-blue-800 underline"
+                        >
+                          Застосувати
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <span className="text-slate-400 w-24 shrink-0 text-xs">Сума боргу</span>
+                    <input
+                      type="number"
+                      value={liveDebtAmount(selected, paymentsForCourier(selected.id)) ?? selected.debt_amount ?? ""}
+                      placeholder="0"
+                      onChange={e => handleFieldChange("debt_amount" as keyof Courier, e.target.value)}
+                      onBlur={e => saveDebtAmount(selected.id, e.target.value)}
+                      className={fieldInputClass}
+                    />
+                    <span className="text-slate-400 text-xs shrink-0">грн</span>
+                  </div>
+                  {selected.debt_auto && (
+                    <p className="text-[11px] text-slate-400">
+                      {selected.no_penalty
+                        ? "Рахується автоматично без пені (тільки борг за підписку). "
+                        : `Рахується автоматично: +${DEBT_PENALTY_PER_DAY} грн/день, поки борг не погашено. `}
+                      Зміните значення вручну — і автонарахування для цього кур'єра зупиниться.
+                    </p>
+                  )}
+                </div>
+                </section>
+          );
+          return (
+          <div className="w-full lg:flex-1 min-w-0">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto space-y-5">
+              {/* Шапка: імʼя, контакти, статус і головні дії */}
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex-1 min-w-[16rem]">
                   <input
                     type="text"
                     value={selected.full_name}
                     onChange={e => handleFieldChange("full_name", e.target.value)}
                     onBlur={e => saveField(selected.id, "full_name", e.target.value)}
-                    className="font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-blue-500 focus:outline-none w-full px-0 py-0.5"
+                    className="text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-blue-500 focus:outline-none w-full px-0 py-0.5"
                   />
-                  <p className="text-slate-500 text-sm">{selected.phone}</p>
+                  <p className="text-slate-500 text-sm mt-0.5">
+                    {selected.phone}{selected.city ? ` · ${selected.city}` : ""} · {selected.telegram_chat_id ? "Telegram підключено" : "Telegram не підключено"}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mt-3" role="group" aria-label="Статус курʼєра">
+                    {["active", "pending", "inactive", "debtor"].map(s => (
+                      <button
+                        key={s}
+                        onClick={() => updateStatus(selected.id, s)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${selected.status === s ? STATUS_LABELS[s].color + " ring-2 ring-offset-1 ring-blue-400" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
+                      >
+                        {STATUS_LABELS[s].label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <button onClick={() => selectCourier(null)} className="text-slate-300 hover:text-slate-500 text-lg">×</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!showCashDatePicker && (
+                    <button
+                      onClick={() => openCashDatePicker(selected.id)}
+                      className="bg-emerald-600 text-white rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-emerald-700"
+                    >
+                      💵 Оплачено готівкою
+                    </button>
+                  )}
+                  <button
+                    onClick={handleReturnScooter}
+                    className="border border-orange-300 text-orange-700 rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-orange-50"
+                  >
+                    {selected.rental_type === "battery_only" ? "🔋 Здача акумулятора" : "🛴 Здача скутера"}
+                  </button>
+                  {selected.contract_pdf_url && (
+                    <a href={selected.contract_pdf_url} target="_blank" className="bg-blue-50 text-blue-700 rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-blue-100">
+                      📄 Договір
+                    </a>
+                  )}
+                  {selected.return_pdf_url && (
+                    <a href={selected.return_pdf_url} target="_blank" className="border border-slate-200 text-slate-600 rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-slate-50">
+                      📄 Акт повернення
+                    </a>
+                  )}
+                  <button onClick={() => selectCourier(null)} aria-label="Закрити картку" className="w-10 h-10 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-600 text-lg">×</button>
+                </div>
               </div>
 
               {selected.deleted_at && (
@@ -1542,40 +1698,169 @@ export default function AdminCouriersPage() {
                 </div>
               )}
 
-              <div className="space-y-2 text-sm mb-4">
-                <div className="flex gap-2 items-center">
-                  <span className="text-slate-400 w-20 shrink-0">Email</span>
-                  <input
-                    type="email"
-                    value={selected.email || ""}
-                    placeholder="email@example.com"
-                    onChange={e => handleFieldChange("email", e.target.value)}
-                    onBlur={e => saveField(selected.id, "email", e.target.value)}
-                    className={fieldInputClass}
-                  />
-                </div>
-                <div className="flex gap-2 items-center">
-                  <span className="text-slate-400 w-20 shrink-0">Місто</span>
-                  <select
-                    value={selected.city || ""}
-                    onChange={e => { handleFieldChange("city", e.target.value); saveField(selected.id, "city", e.target.value); }}
-                    className={fieldInputClass}
+              {showReturnQR && (
+                <div className="border border-slate-200 rounded-xl p-4 mb-2 text-center bg-slate-50">
+                  <p className="text-xs text-slate-500 mb-3">Кур'єр сканує QR-код і підписує акт повернення</p>
+                  <div className="flex justify-center mb-3">
+                    <QRCodeSVG
+                      value={`${typeof window !== "undefined" ? window.location.origin : ""}/return/${selected.id}`}
+                      size={160}
+                    />
+                  </div>
+                  <button
+                    onClick={() => setShowReturnQR(false)}
+                    className="text-xs text-slate-400 hover:text-slate-600"
                   >
-                    <option value="">—</option>
-                    {["Луцьк", "Рівне", "Львів"].map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                    Сховати QR-код
+                  </button>
                 </div>
-                <div className="flex gap-2 items-center">
-                  <span className="text-slate-400 w-20 shrink-0">Адреса</span>
+              )}
+
+              {showCashDatePicker && (
+                <div className="border border-emerald-200 rounded-xl p-3 mb-2 bg-emerald-50 space-y-2">
+                  <p className="text-xs text-slate-600">Дата готівкової оплати:</p>
                   <input
-                    type="text"
-                    value={selected.address || ""}
-                    placeholder="Адреса"
-                    onChange={e => handleFieldChange("address", e.target.value)}
-                    onBlur={e => saveField(selected.id, "address", e.target.value)}
-                    className={fieldInputClass}
+                    type="date"
+                    value={cashPaymentDate}
+                    onChange={e => setCashPaymentDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
                   />
+                  {cashPreviewLoading ? (
+                    <p className="text-xs text-slate-400">Рахуємо суму...</p>
+                  ) : (
+                    <>
+                      <div className="flex gap-2 items-center">
+                        <span className="text-slate-500 text-xs w-20 shrink-0">Тариф (заг.)</span>
+                        <input
+                          type="number"
+                          value={cashTariff}
+                          onChange={e => setCashTariff(e.target.value)}
+                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-slate-400 text-xs shrink-0">грн/тиж</span>
+                      </div>
+                      <div className="flex gap-2 items-center">
+                        <span className="text-slate-500 text-xs w-20 shrink-0">Оренда</span>
+                        <input
+                          type="number"
+                          value={cashRentAmount}
+                          onChange={e => setCashRentAmount(e.target.value)}
+                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-slate-400 text-xs shrink-0">грн</span>
+                      </div>
+                      <p className="text-slate-600 text-sm font-medium -mt-1">
+                        {formatRentDaysBreakdown(Number(cashRentAmount) || 0, Number(cashTariff) || 0)}
+                      </p>
+                      <div className="flex gap-2 items-center">
+                        <span className="text-slate-500 text-xs w-20 shrink-0">Завдаток</span>
+                        <input
+                          type="number"
+                          value={cashDepositAmount}
+                          onChange={e => setCashDepositAmount(e.target.value)}
+                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-slate-400 text-xs shrink-0">грн</span>
+                      </div>
+                      <div className="flex gap-2 items-center">
+                        <span className="text-slate-500 text-xs w-20 shrink-0">Пеня</span>
+                        <input
+                          type="number"
+                          value={cashPenaltyAmount}
+                          onChange={e => setCashPenaltyAmount(e.target.value)}
+                          placeholder="0"
+                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-slate-400 text-xs shrink-0">грн</span>
+                      </div>
+                      {(Number(cashPenaltyAmount) || 0) > 0 && (
+                        <p className="text-[11px] text-amber-600 -mt-1">Пеня запишеться окремим платежем і не додасть оплачених днів.</p>
+                      )}
+                      <p className="text-xs text-slate-600 font-medium">
+                        Разом: {(Number(cashRentAmount) || 0) + (Number(cashDepositAmount) || 0) + (Number(cashPenaltyAmount) || 0)} грн
+                      </p>
+                    </>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => confirmCashPayment(selected.id, cashPaymentDate)}
+                      disabled={cashPaymentLoading || cashPreviewLoading || !cashPaymentDate}
+                      className="flex-1 bg-emerald-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      {cashPaymentLoading ? "Обробка..." : "Підтвердити"}
+                    </button>
+                    <button
+                      onClick={() => setShowCashDatePicker(false)}
+                      disabled={cashPaymentLoading}
+                      className="px-3 text-xs text-slate-400 hover:text-slate-600"
+                    >
+                      Скасувати
+                    </button>
+                  </div>
                 </div>
+              )}
+
+              {showReturnOptions && (
+                <div className="border border-slate-200 rounded-xl p-3 mb-2 bg-slate-50 space-y-2">
+                  <p className="text-xs text-slate-500 mb-1">Оберіть спосіб здачі {selected.rental_type === "battery_only" ? "акумулятора" : "скутера"}:</p>
+                  <button
+                    onClick={handleReturnWithAct}
+                    className="block w-full text-center bg-orange-500 text-white rounded-xl py-2 text-sm font-medium hover:bg-orange-600"
+                  >
+                    📝 Здача з підписом Акту Передачі
+                  </button>
+                  <button
+                    onClick={handleReturnWithoutAct}
+                    disabled={returnLoading}
+                    className="block w-full text-center border border-orange-300 text-orange-600 rounded-xl py-2 text-sm font-medium hover:bg-orange-50 disabled:opacity-60"
+                  >
+                    {returnLoading ? "Обробка..." : "Здача без підпису Акту Передачі"}
+                  </button>
+                  <button
+                    onClick={() => setShowReturnOptions(false)}
+                    className="block w-full text-center text-xs text-slate-400 hover:text-slate-600 pt-1"
+                  >
+                    Скасувати
+                  </button>
+                </div>
+              )}
+
+              {/* Ключові цифри: борг, оплачено до, взяв/здав, що в боті */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className={`rounded-xl px-4 py-3 ${debtNow > 0 ? "bg-red-50 border border-red-200" : "bg-slate-50"}`}>
+                  <p className="text-xs text-slate-500">Борг</p>
+                  <p className={`text-xl font-bold mt-0.5 ${debtNow > 0 ? "text-red-700" : "text-emerald-700"}`}>{debtNow.toLocaleString("uk-UA")} грн</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{debtNow > 0 ? "разом з пенею" : "боргу немає"}</p>
+                </div>
+                <div className={`rounded-xl px-4 py-3 ${!paused && daysToExpiry !== null && daysToExpiry < 0 && selected.status !== "inactive" ? "bg-red-50 border border-red-200" : "bg-slate-50"}`}>
+                  <p className="text-xs text-slate-500">Оплачено до</p>
+                  <p className="text-xl font-bold mt-0.5">{sub ? new Date(sub.expires_at).toLocaleDateString("uk-UA") : "—"}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {paused ? "⏸ на паузі" : !sub ? "немає активної підписки" : daysToExpiry !== null && daysToExpiry < 0 ? `прострочено ${-daysToExpiry} дн.` : `ще ${daysToExpiry} дн.`}
+                  </p>
+                </div>
+                <div className="rounded-xl px-4 py-3 bg-slate-50">
+                  <p className="text-xs text-slate-500">{lastRental?.ended_at ? "Здав" : "Взяв"} {selected.rental_type === "battery_only" ? "акумулятор" : "скутер"}</p>
+                  <p className="text-xl font-bold mt-0.5">{lastRental ? new Date(lastRental.ended_at || lastRental.started_at).toLocaleDateString("uk-UA") : "—"}</p>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {lastRental ? `${rentalWhat(lastRental)}${lastRental.ended_at ? ` · брав ${new Date(lastRental.started_at).toLocaleDateString("uk-UA")}` : " · зараз у курʼєра"}` : "оренди ще не було"}
+                  </p>
+                </div>
+                <div className="rounded-xl px-4 py-3 bg-blue-50">
+                  <p className="text-xs text-blue-800">У боті кнопка «Оплатити»</p>
+                  <p className="text-xl font-bold mt-0.5 text-blue-900">{botPreview && !botPreview.paused ? `${botPreview.quote.total.toLocaleString("uk-UA")} грн` : "—"}</p>
+                  <p className="text-xs text-blue-800 mt-0.5">{botPreview?.paused ? "на паузі" : selected.status === "debtor" ? "щоб погасити борг" : "за 7 днів"}</p>
+                </div>
+              </div>
+
+              {showDebtTop && debtSection}
+
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch">
+                {/* Ліва колонка */}
+                <div className="flex flex-col gap-5 min-w-0">
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">🛵 Оренда і тариф</h3>
+                  <div className="space-y-2 text-sm">
                 <div className="flex gap-2 items-center">
                   <span className="text-slate-400 w-20 shrink-0">Тип оренди</span>
                   <div className="flex gap-1.5 flex-1">
@@ -1757,6 +2042,115 @@ export default function AdminCouriersPage() {
                     </div>
                   </>
                 )}
+                  </div>
+                  <div className="mt-4">
+                  <p className="text-xs text-slate-400 mb-2">Дата старту підписки</p>
+                <div className="flex gap-2 items-center">
+                  <input
+                    type="date"
+                    value={dateDraftValue(`sub-start:${selected.id}`, selected.subscription_start_date ? selected.subscription_start_date.slice(0, 10) : "")}
+                    onChange={e => setDateDraft(`sub-start:${selected.id}`, e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
+                  />
+                  {pendingDates[`sub-start:${selected.id}`] !== undefined && pendingDates[`sub-start:${selected.id}`] !== (selected.subscription_start_date ? selected.subscription_start_date.slice(0, 10) : "") && (
+                    <button onClick={() => { updateSubscriptionStart(selected.id, pendingDates[`sub-start:${selected.id}`]); clearDateDraft(`sub-start:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
+                  )}
+                </div>
+                {courierPayments.some(p => p.status === "success") && (
+                  <button
+                    onClick={() => {
+                      if (confirm("Перерахувати «Оплачено до» з дати старту підписки та всіх оплат в історії?")) {
+                        resyncSubscriptionFromPayments(selected, courierPayments);
+                      }
+                    }}
+                    className="mt-2 text-xs text-blue-600 hover:underline"
+                  >
+                    🔄 Перерахувати «Оплачено до» з історії оплат
+                  </button>
+                )}
+                  </div>
+                </section>
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">📅 Історія оренди — взяв / здав</h3>
+                {rentalHistoryLoading && rentalHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">Завантаження...</p>
+                ) : rentalHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">Періодів оренди ще немає</p>
+                ) : (
+                  <div className="space-y-2">
+                    {rentalHistory.map((r) => {
+                      const batteryLabels = getBatteryLabels(r.battery_types);
+                      return (
+                        <div key={r.id} className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs space-y-0.5">
+                          <p className="flex justify-between font-medium text-slate-800">
+                            <span>
+                              {new Date(r.started_at).toLocaleDateString("uk-UA")}
+                              {" — "}
+                              {r.ended_at ? new Date(r.ended_at).toLocaleDateString("uk-UA") : "дотепер"}
+                            </span>
+                            {!r.ended_at && <span className="text-green-600">🟢 активний</span>}
+                          </p>
+                          <p className="flex justify-between text-slate-600">
+                            <span>Місто</span><span>{r.city || "—"}</span>
+                          </p>
+                          <p className="flex justify-between text-slate-600">
+                            <span>{batteryLabels.length > 0 && !r.scooter_model ? "Акумулятор" : "Модель скутера"}</span>
+                            <span>{r.scooter_model || (batteryLabels.length > 0 ? batteryLabels.join(", ") : "—")}</span>
+                          </p>
+                          {batteryLabels.length > 0 && r.scooter_model && (
+                            <p className="flex justify-between text-slate-600">
+                              <span>Акумулятор</span><span>{batteryLabels.join(", ")}</span>
+                            </p>
+                          )}
+                          <p className="flex justify-between text-slate-600">
+                            <span>Тариф</span><span>{r.weekly_price ? `${r.weekly_price} грн/тиж` : "—"}</span>
+                          </p>
+                          <p className="flex justify-between text-slate-600">
+                            <span>Договір підписано</span>
+                            <span>{r.contract_signed_at ? new Date(r.contract_signed_at).toLocaleDateString("uk-UA") : "—"}</span>
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                </section>
+                <section className="rounded-xl border border-slate-200 p-4 flex-1">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">👤 Особисті дані і документи</h3>
+                  <div className="space-y-2 text-sm">
+                <div className="flex gap-2 items-center">
+                  <span className="text-slate-400 w-20 shrink-0">Email</span>
+                  <input
+                    type="email"
+                    value={selected.email || ""}
+                    placeholder="email@example.com"
+                    onChange={e => handleFieldChange("email", e.target.value)}
+                    onBlur={e => saveField(selected.id, "email", e.target.value)}
+                    className={fieldInputClass}
+                  />
+                </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-slate-400 w-20 shrink-0">Місто</span>
+                  <select
+                    value={selected.city || ""}
+                    onChange={e => { handleFieldChange("city", e.target.value); saveField(selected.id, "city", e.target.value); }}
+                    className={fieldInputClass}
+                  >
+                    <option value="">—</option>
+                    {["Луцьк", "Рівне", "Львів"].map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-slate-400 w-20 shrink-0">Адреса</span>
+                  <input
+                    type="text"
+                    value={selected.address || ""}
+                    placeholder="Адреса"
+                    onChange={e => handleFieldChange("address", e.target.value)}
+                    onBlur={e => saveField(selected.id, "address", e.target.value)}
+                    className={fieldInputClass}
+                  />
+                </div>
                 <div className="flex gap-2 items-center">
                   <span className="text-slate-400 w-20 shrink-0">РНОКПП</span>
                   <input
@@ -1798,10 +2192,56 @@ export default function AdminCouriersPage() {
                     <span className="text-xs font-medium px-2 py-1 rounded-full bg-slate-100 text-slate-500">— Не підключено</span>
                   )}
                 </div>
+                  </div>
+                  <div className="mt-4">
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["passport", "📎 Паспорт"],
+                  ["propiska", "📎 Прописка"],
+                  ["rnokpp", "📎 РНОКПП"],
+                ] as const).map(([kind, label]) => {
+                  const fileName = docFiles[kind];
+                  if (fileName) {
+                    return (
+                      <a
+                        key={kind}
+                        href={`https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/documents/${selected.id}/${fileName}`}
+                        target="_blank"
+                        className="block text-center border border-slate-200 text-slate-600 rounded-xl py-2 text-xs font-medium hover:bg-slate-50"
+                      >
+                        {label}
+                      </a>
+                    );
+                  }
+                  return (
+                    <span
+                      key={kind}
+                      title={docFilesLoading ? "Завантаження..." : "Документ не знайдено"}
+                      className="block text-center border border-slate-100 text-slate-300 rounded-xl py-2 text-xs font-medium cursor-not-allowed"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
               </div>
+                  </div>
+              <p className="text-xs text-slate-400 text-center mt-3">
+                Зареєстрований: {new Date(selected.created_at).toLocaleDateString("uk-UA")}
+                {selected.contract_signed_at && (
+                  <><br/>Договір: {new Date(selected.contract_signed_at).toLocaleDateString("uk-UA")}</>
+                )}
+                {selected.return_signed_at && (
+                  <><br/>Повернення: {new Date(selected.return_signed_at).toLocaleDateString("uk-UA")}</>
+                )}
+              </p>
+                </section>
+                  {!showDebtTop && debtSection}
+                </div>
 
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">📱 Що бачить курʼєр у Telegram-боті</p>
+                {/* Права колонка */}
+                <div className="flex flex-col gap-5 min-w-0">
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">📱 Що бачить курʼєр у Telegram-боті</h3>
                 {botPreviewLoading && !botPreview ? (
                   <p className="text-xs text-slate-400">Завантаження...</p>
                 ) : !botPreview ? (
@@ -1855,246 +2295,9 @@ export default function AdminCouriersPage() {
                     </p>
                   </div>
                 )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">🛵 Історія оренди</p>
-                {rentalHistoryLoading && rentalHistory.length === 0 ? (
-                  <p className="text-xs text-slate-400">Завантаження...</p>
-                ) : rentalHistory.length === 0 ? (
-                  <p className="text-xs text-slate-400">Періодів оренди ще немає</p>
-                ) : (
-                  <div className="space-y-2">
-                    {rentalHistory.map((r) => {
-                      const batteryLabels = getBatteryLabels(r.battery_types);
-                      return (
-                        <div key={r.id} className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs space-y-0.5">
-                          <p className="flex justify-between font-medium text-slate-800">
-                            <span>
-                              {new Date(r.started_at).toLocaleDateString("uk-UA")}
-                              {" — "}
-                              {r.ended_at ? new Date(r.ended_at).toLocaleDateString("uk-UA") : "дотепер"}
-                            </span>
-                            {!r.ended_at && <span className="text-green-600">🟢 активний</span>}
-                          </p>
-                          <p className="flex justify-between text-slate-600">
-                            <span>Місто</span><span>{r.city || "—"}</span>
-                          </p>
-                          <p className="flex justify-between text-slate-600">
-                            <span>{batteryLabels.length > 0 && !r.scooter_model ? "Акумулятор" : "Модель скутера"}</span>
-                            <span>{r.scooter_model || (batteryLabels.length > 0 ? batteryLabels.join(", ") : "—")}</span>
-                          </p>
-                          {batteryLabels.length > 0 && r.scooter_model && (
-                            <p className="flex justify-between text-slate-600">
-                              <span>Акумулятор</span><span>{batteryLabels.join(", ")}</span>
-                            </p>
-                          )}
-                          <p className="flex justify-between text-slate-600">
-                            <span>Тариф</span><span>{r.weekly_price ? `${r.weekly_price} грн/тиж` : "—"}</span>
-                          </p>
-                          <p className="flex justify-between text-slate-600">
-                            <span>Договір підписано</span>
-                            <span>{r.contract_signed_at ? new Date(r.contract_signed_at).toLocaleDateString("uk-UA") : "—"}</span>
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">📡 Скутер та GPS-блокування</p>
-                <div className="flex gap-2 items-center mb-2">
-                  <select
-                    value={scooterAssignDraft || courierScooter?.id || ""}
-                    onChange={e => setScooterAssignDraft(e.target.value)}
-                    className="flex-1 text-sm rounded-lg border border-slate-200 px-2 py-1.5 focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">— не прив&apos;язано —</option>
-                    {allScooters.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}{s.city ? ` · ${s.city}` : ""}{s.courier_id && s.courier_id !== selected.id ? " (зайнятий)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {(() => {
-                    const draft = scooterAssignDraft || courierScooter?.id || "";
-                    const current = courierScooter?.id || "";
-                    if (draft === current) return null;
-                    return draft === "" ? (
-                      <button
-                        onClick={unassignScooterFromCourier}
-                        disabled={scooterAssignLoading}
-                        className="text-xs bg-slate-200 text-slate-700 rounded-lg px-3 py-1.5 font-medium hover:bg-slate-300 disabled:opacity-50 shrink-0"
-                      >
-                        Відв&apos;язати
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => assignScooterToCourier(selected.id, draft)}
-                        disabled={scooterAssignLoading}
-                        className="text-xs bg-blue-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-blue-700 disabled:opacity-50 shrink-0"
-                      >
-                        Призначити
-                      </button>
-                    );
-                  })()}
-                </div>
-                {courierScooterLoading ? (
-                  <p className="text-xs text-slate-400">Завантаження...</p>
-                ) : !courierScooter ? (
-                  <p className="text-xs text-slate-400">
-                    Скутер ще не прив&apos;язаний до цього кур&apos;єра — обери зі списку вище. Дані трекера (SIM, ID) редагуються на вкладці{" "}
-                    <a href="/admin/scooters" className="text-blue-600 hover:underline">Скутери</a> або{" "}
-                    <a href="/admin/gps" className="text-blue-600 hover:underline">GPS</a>.
-                  </p>
-                ) : (
-                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-2">
-                    <p className="flex justify-between font-medium text-slate-800">
-                      <span>{courierScooter.name}{courierScooter.model ? ` (${courierScooter.model})` : ""}</span>
-                      {courierScooter.gps_locked ? (
-                        <span className="text-red-600">🔒 Заблоковано</span>
-                      ) : (
-                        <span className="text-green-600">🟢 Активний</span>
-                      )}
-                    </p>
-                    {!courierScooter.gps_sim_phone ? (
-                      <p className="text-slate-400">SIM трекера не вказана (додай у Скутери → GPS)</p>
-                    ) : (
-                      <div className="flex gap-2 pt-1">
-                        {courierScooter.gps_locked ? (
-                          <button
-                            onClick={unblockCourierScooterGps}
-                            disabled={gpsActionLoading}
-                            className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs font-medium hover:bg-green-700 disabled:opacity-50"
-                          >
-                            Розблокувати по GPS
-                          </button>
-                        ) : (
-                          <button
-                            onClick={blockCourierScooterGps}
-                            disabled={gpsActionLoading}
-                            className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
-                          >
-                            Заблокувати по GPS
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    <p className="text-slate-400 mt-1">
-                      {courierScooter.gps_last_ack_at ? (
-                        <>Трекер відповів: «{courierScooter.gps_last_ack_text}» о {new Date(courierScooter.gps_last_ack_at).toLocaleString("uk-UA")}</>
-                      ) : (
-                        "Підтвердження від трекера ще не надходило"
-                      )}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Коментар (видно лише в адмінці)</p>
-                <textarea
-                  value={selected.admin_comment || ""}
-                  onChange={e => handleFieldChange("admin_comment", e.target.value)}
-                  onBlur={e => saveField(selected.id, "admin_comment", e.target.value)}
-                  placeholder="Нотатка про кур'єра..."
-                  rows={3}
-                  className="w-full text-sm text-slate-700 bg-transparent border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 resize-none"
-                />
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Статус</p>
-                <div className="flex gap-2">
-                  {["active", "pending", "inactive", "debtor"].map(s => (
-                    <button
-                      key={s}
-                      onClick={() => updateStatus(selected.id, s)}
-                      className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${selected.status === s ? STATUS_LABELS[s].color + " ring-2 ring-offset-1 ring-blue-400" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
-                    >
-                      {STATUS_LABELS[s].label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">⏸ Пауза (VIP-виняток)</p>
-                {selected.paused_from ? (
-                  <div className="bg-amber-50 border border-amber-100 rounded-lg p-2.5 text-xs space-y-2">
-                    <p className="text-amber-800">
-                      На паузі з <b>{new Date(selected.paused_from).toLocaleDateString("uk-UA")}</b>
-                      {selected.paused_until ? <> по <b>{new Date(selected.paused_until).toLocaleDateString("uk-UA")}</b></> : null}
-                      . Оплата не нараховується.
-                    </p>
-                    <button
-                      onClick={() => resumeCourierNow(selected.id)}
-                      className="w-full py-1.5 rounded-lg text-xs font-medium bg-amber-600 text-white hover:bg-amber-700"
-                    >
-                      ▶️ Зняти з паузи зараз
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <input
-                        type="date"
-                        value={pauseFromDate}
-                        onChange={e => setPauseFromDate(e.target.value)}
-                        className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
-                      />
-                      <input
-                        type="date"
-                        value={pauseToDate}
-                        onChange={e => setPauseToDate(e.target.value)}
-                        className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
-                    <button
-                      onClick={() => pauseCourier(selected.id, pauseFromDate, pauseToDate)}
-                      className="w-full py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    >
-                      ⏸ Поставити на паузу
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Підписка</p>
-                {selected.status === "inactive" ? (
-                  <div className="flex gap-2 items-center">
-                    <span className="text-slate-400 w-24 shrink-0 text-xs">Скутер здано</span>
-                    <input
-                      type="date"
-                      value={dateDraftValue(`return:${selected.id}`, selected.return_signed_at ? selected.return_signed_at.slice(0, 10) : "")}
-                      onChange={e => setDateDraft(`return:${selected.id}`, e.target.value)}
-                      className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
-                    />
-                    {pendingDates[`return:${selected.id}`] !== undefined && pendingDates[`return:${selected.id}`] !== (selected.return_signed_at ? selected.return_signed_at.slice(0, 10) : "") && (
-                      <button onClick={() => { updateReturnSignedAt(selected.id, pendingDates[`return:${selected.id}`]); clearDateDraft(`return:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
-                    )}
-                  </div>
-                ) : subsByCourier[selected.id] ? (() => {
-                  const sub = subsByCourier[selected.id];
-                  const weeks = weeksAheadPaid(sub.expires_at);
-                  return (
-                    <div className="text-sm space-y-2">
-                      {!isPaused(selected) && weeks >= 2 && (
-                        <p className="text-emerald-600 font-medium text-xs">Це і {weeks - 1} {weeksWord(weeks - 1)} наперед</p>
-                      )}
-                      <p className="text-slate-400 text-xs">Сума останньої оплати: {sub.amount} грн</p>
-                    </div>
-                  );
-                })() : (
-                  <p className="text-slate-300 text-sm">Немає активної підписки</p>
-                )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Історія платежів</p>
+                </section>
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">💳 Історія платежів</h3>
                 {courierPaymentsLoading ? (
                   <p className="text-slate-300 text-sm">Завантаження...</p>
                 ) : courierPayments.length === 0 ? (
@@ -2228,342 +2431,182 @@ export default function AdminCouriersPage() {
                     }); })()}
                   </div>
                 )}
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Заборгованість</p>
-                <div className="space-y-2">
-                  <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={!!selected.no_penalty}
-                      onChange={e => toggleNoPenalty(selected.id, e.target.checked)}
-                      className="mt-0.5"
-                    />
-                    <span>Не нараховувати пеню ({DEBT_PENALTY_PER_DAY} грн/день) цьому курʼєру</span>
-                  </label>
+                </section>
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">Підписка</h3>
+                {selected.status === "inactive" ? (
                   <div className="flex gap-2 items-center">
-                    <span className="text-slate-400 w-24 shrink-0 text-xs">Боржник з</span>
+                    <span className="text-slate-400 w-24 shrink-0 text-xs">Скутер здано</span>
                     <input
                       type="date"
-                      value={dateDraftValue(`debt-since:${selected.id}`, selected.debt_since ? selected.debt_since.slice(0, 10) : "")}
-                      onChange={e => setDateDraft(`debt-since:${selected.id}`, e.target.value)}
+                      value={dateDraftValue(`return:${selected.id}`, selected.return_signed_at ? selected.return_signed_at.slice(0, 10) : "")}
+                      onChange={e => setDateDraft(`return:${selected.id}`, e.target.value)}
                       className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
                     />
-                    {pendingDates[`debt-since:${selected.id}`] !== undefined && pendingDates[`debt-since:${selected.id}`] !== (selected.debt_since ? selected.debt_since.slice(0, 10) : "") && (
-                      <button onClick={() => { updateDebtSince(selected.id, pendingDates[`debt-since:${selected.id}`]); clearDateDraft(`debt-since:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
+                    {pendingDates[`return:${selected.id}`] !== undefined && pendingDates[`return:${selected.id}`] !== (selected.return_signed_at ? selected.return_signed_at.slice(0, 10) : "") && (
+                      <button onClick={() => { updateReturnSignedAt(selected.id, pendingDates[`return:${selected.id}`]); clearDateDraft(`return:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
                     )}
                   </div>
-                  <div className="pt-1">
-                    {selected.status !== "debtor" && selected.status !== "inactive" ? (
-                      <p className="text-xs text-slate-400">Кур&apos;єр не боржник — як і в боті, борг тут не показується.</p>
-                    ) : !recalcResult ? (
-                      <p className="text-xs text-slate-300">Рахуємо борг з історії платежів...</p>
-                    ) : (
-                      <div className="bg-blue-50 border border-blue-100 rounded-lg p-2 text-xs space-y-0.5">
-                        <p className="flex justify-between text-slate-600">
-                          <span>Період оренди</span><span>{recalcResult.periodDays} {daysWord(recalcResult.periodDays)}</span>
-                        </p>
-                        <p className="flex justify-between text-slate-600">
-                          <span>Нараховано</span><span>{recalcResult.accrued} грн</span>
-                        </p>
-                        <p className="flex justify-between text-slate-600">
-                          <span>Оплачено (всього)</span><span>{recalcResult.grossPaid} грн</span>
-                        </p>
-                        {recalcResult.depositDeducted > 0 && (
-                          <p className="flex justify-between text-slate-400">
-                            <span>− Завдаток (повертається)</span><span>−{recalcResult.depositDeducted} грн</span>
-                          </p>
-                        )}
-                        <p className="flex justify-between text-slate-600">
-                          <span>Оплачено за оренду</span><span>{recalcResult.paid} грн</span>
-                        </p>
-                        <p className="flex justify-between font-medium text-slate-700">
-                          <span>Залишок боргу</span><span>{recalcResult.remainingDebt} грн</span>
-                        </p>
-                        {recalcResult.daysLate > 0 ? (
-                          <>
-                            <p className="flex justify-between text-slate-600">
-                              <span>Прострочення</span><span>{recalcResult.daysLate} {daysWord(recalcResult.daysLate)}</span>
-                            </p>
-                            <p className="flex justify-between text-slate-600">
-                              <span>{selected.no_penalty ? "Пеня вимкнена" : "Пеня"}</span><span>{recalcResult.penalty} грн</span>
-                            </p>
-                            <p className="flex justify-between font-medium text-blue-700 border-t border-blue-100 pt-0.5">
-                              <span>Разом</span><span>{recalcResult.totalOwed} грн</span>
-                            </p>
-                          </>
-                        ) : (
-                          <p className="text-emerald-600 font-medium">Прострочення немає.</p>
-                        )}
-                        <p className="text-slate-400">
-                          Оплачено по {recalcResult.paidThroughDate.toLocaleDateString("uk-UA")}; рахується від дати старту підписки по всій історії платежів (акумулятор у розрахунок не входить); поточне &quot;Борг&quot; на картці — {selected.debt_amount ?? 0} грн.
-                        </p>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Застосувати перераховане: ${recalcResult.daysLate > 0 ? `борг ${recalcResult.totalOwed} грн, боржник з ${calculateDebtSince(recalcResult.paidThroughDate).toLocaleDateString("uk-UA")}` : "без боргу"}? Це перезапише поточні Статус/Боржник з/Сума боргу.`)) {
-                              applyRecalculatedDebt();
-                            }
-                          }}
-                          className="w-full mt-1 text-[11px] text-blue-600 hover:text-blue-800 underline"
-                        >
-                          Застосувати
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-2 items-center">
-                    <span className="text-slate-400 w-24 shrink-0 text-xs">Сума боргу</span>
-                    <input
-                      type="number"
-                      value={liveDebtAmount(selected, paymentsForCourier(selected.id)) ?? selected.debt_amount ?? ""}
-                      placeholder="0"
-                      onChange={e => handleFieldChange("debt_amount" as keyof Courier, e.target.value)}
-                      onBlur={e => saveDebtAmount(selected.id, e.target.value)}
-                      className={fieldInputClass}
-                    />
-                    <span className="text-slate-400 text-xs shrink-0">грн</span>
-                  </div>
-                  {selected.debt_auto && (
-                    <p className="text-[11px] text-slate-400">
-                      {selected.no_penalty
-                        ? "Рахується автоматично без пені (тільки борг за підписку). "
-                        : `Рахується автоматично: +${DEBT_PENALTY_PER_DAY} грн/день, поки борг не погашено. `}
-                      Зміните значення вручну — і автонарахування для цього кур'єра зупиниться.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mb-4">
-                <p className="text-xs text-slate-400 mb-2">Дата старту підписки</p>
-                <div className="flex gap-2 items-center">
-                  <input
-                    type="date"
-                    value={dateDraftValue(`sub-start:${selected.id}`, selected.subscription_start_date ? selected.subscription_start_date.slice(0, 10) : "")}
-                    onChange={e => setDateDraft(`sub-start:${selected.id}`, e.target.value)}
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
-                  />
-                  {pendingDates[`sub-start:${selected.id}`] !== undefined && pendingDates[`sub-start:${selected.id}`] !== (selected.subscription_start_date ? selected.subscription_start_date.slice(0, 10) : "") && (
-                    <button onClick={() => { updateSubscriptionStart(selected.id, pendingDates[`sub-start:${selected.id}`]); clearDateDraft(`sub-start:${selected.id}`); }} className="text-xs text-blue-600 hover:underline shrink-0">OK</button>
-                  )}
-                </div>
-                {courierPayments.some(p => p.status === "success") && (
-                  <button
-                    onClick={() => {
-                      if (confirm("Перерахувати «Оплачено до» з дати старту підписки та всіх оплат в історії?")) {
-                        resyncSubscriptionFromPayments(selected, courierPayments);
-                      }
-                    }}
-                    className="mt-2 text-xs text-blue-600 hover:underline"
-                  >
-                    🔄 Перерахувати «Оплачено до» з історії оплат
-                  </button>
-                )}
-              </div>
-
-              {selected.contract_pdf_url && (
-                <a
-                  href={selected.contract_pdf_url}
-                  target="_blank"
-                  className="block w-full text-center bg-blue-600 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-blue-700 mb-2"
-                >
-                  📄 Переглянути договір
-                </a>
-              )}
-
-              {selected.return_pdf_url && (
-                <a
-                  href={selected.return_pdf_url}
-                  target="_blank"
-                  className="block w-full text-center border border-slate-200 text-slate-600 rounded-xl py-2.5 text-sm font-medium hover:bg-slate-50 mb-2"
-                >
-                  📄 Акт повернення
-                </a>
-              )}
-
-              {showReturnQR && (
-                <div className="border border-slate-200 rounded-xl p-4 mb-2 text-center bg-slate-50">
-                  <p className="text-xs text-slate-500 mb-3">Кур'єр сканує QR-код і підписує акт повернення</p>
-                  <div className="flex justify-center mb-3">
-                    <QRCodeSVG
-                      value={`${typeof window !== "undefined" ? window.location.origin : ""}/return/${selected.id}`}
-                      size={160}
-                    />
-                  </div>
-                  <button
-                    onClick={() => setShowReturnQR(false)}
-                    className="text-xs text-slate-400 hover:text-slate-600"
-                  >
-                    Сховати QR-код
-                  </button>
-                </div>
-              )}
-
-              {showCashDatePicker ? (
-                <div className="border border-emerald-200 rounded-xl p-3 mb-2 bg-emerald-50 space-y-2">
-                  <p className="text-xs text-slate-600">Дата готівкової оплати:</p>
-                  <input
-                    type="date"
-                    value={cashPaymentDate}
-                    onChange={e => setCashPaymentDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
-                  />
-                  {cashPreviewLoading ? (
-                    <p className="text-xs text-slate-400">Рахуємо суму...</p>
-                  ) : (
-                    <>
-                      <div className="flex gap-2 items-center">
-                        <span className="text-slate-500 text-xs w-20 shrink-0">Тариф (заг.)</span>
-                        <input
-                          type="number"
-                          value={cashTariff}
-                          onChange={e => setCashTariff(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
-                        />
-                        <span className="text-slate-400 text-xs shrink-0">грн/тиж</span>
-                      </div>
-                      <div className="flex gap-2 items-center">
-                        <span className="text-slate-500 text-xs w-20 shrink-0">Оренда</span>
-                        <input
-                          type="number"
-                          value={cashRentAmount}
-                          onChange={e => setCashRentAmount(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
-                        />
-                        <span className="text-slate-400 text-xs shrink-0">грн</span>
-                      </div>
-                      <p className="text-slate-600 text-sm font-medium -mt-1">
-                        {formatRentDaysBreakdown(Number(cashRentAmount) || 0, Number(cashTariff) || 0)}
-                      </p>
-                      <div className="flex gap-2 items-center">
-                        <span className="text-slate-500 text-xs w-20 shrink-0">Завдаток</span>
-                        <input
-                          type="number"
-                          value={cashDepositAmount}
-                          onChange={e => setCashDepositAmount(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
-                        />
-                        <span className="text-slate-400 text-xs shrink-0">грн</span>
-                      </div>
-                      <div className="flex gap-2 items-center">
-                        <span className="text-slate-500 text-xs w-20 shrink-0">Пеня</span>
-                        <input
-                          type="number"
-                          value={cashPenaltyAmount}
-                          onChange={e => setCashPenaltyAmount(e.target.value)}
-                          placeholder="0"
-                          className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
-                        />
-                        <span className="text-slate-400 text-xs shrink-0">грн</span>
-                      </div>
-                      {(Number(cashPenaltyAmount) || 0) > 0 && (
-                        <p className="text-[11px] text-amber-600 -mt-1">Пеня запишеться окремим платежем і не додасть оплачених днів.</p>
-                      )}
-                      <p className="text-xs text-slate-600 font-medium">
-                        Разом: {(Number(cashRentAmount) || 0) + (Number(cashDepositAmount) || 0) + (Number(cashPenaltyAmount) || 0)} грн
-                      </p>
-                    </>
-                  )}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => confirmCashPayment(selected.id, cashPaymentDate)}
-                      disabled={cashPaymentLoading || cashPreviewLoading || !cashPaymentDate}
-                      className="flex-1 bg-emerald-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-emerald-700 disabled:opacity-60"
-                    >
-                      {cashPaymentLoading ? "Обробка..." : "Підтвердити"}
-                    </button>
-                    <button
-                      onClick={() => setShowCashDatePicker(false)}
-                      disabled={cashPaymentLoading}
-                      className="px-3 text-xs text-slate-400 hover:text-slate-600"
-                    >
-                      Скасувати
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  onClick={() => openCashDatePicker(selected.id)}
-                  className="block w-full text-center bg-emerald-600 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-emerald-700 mb-2"
-                >
-                  💵 Оплачено готівкою
-                </button>
-              )}
-
-              {showReturnOptions && (
-                <div className="border border-slate-200 rounded-xl p-3 mb-2 bg-slate-50 space-y-2">
-                  <p className="text-xs text-slate-500 mb-1">Оберіть спосіб здачі {selected.rental_type === "battery_only" ? "акумулятора" : "скутера"}:</p>
-                  <button
-                    onClick={handleReturnWithAct}
-                    className="block w-full text-center bg-orange-500 text-white rounded-xl py-2 text-sm font-medium hover:bg-orange-600"
-                  >
-                    📝 Здача з підписом Акту Передачі
-                  </button>
-                  <button
-                    onClick={handleReturnWithoutAct}
-                    disabled={returnLoading}
-                    className="block w-full text-center border border-orange-300 text-orange-600 rounded-xl py-2 text-sm font-medium hover:bg-orange-50 disabled:opacity-60"
-                  >
-                    {returnLoading ? "Обробка..." : "Здача без підпису Акту Передачі"}
-                  </button>
-                  <button
-                    onClick={() => setShowReturnOptions(false)}
-                    className="block w-full text-center text-xs text-slate-400 hover:text-slate-600 pt-1"
-                  >
-                    Скасувати
-                  </button>
-                </div>
-              )}
-
-              <button
-                onClick={handleReturnScooter}
-                className="block w-full text-center bg-orange-500 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-orange-600 mb-2"
-              >
-                {selected.rental_type === "battery_only" ? "🔋 Здача акумулятора" : "🛴 Здача скутера"}
-              </button>
-
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  ["passport", "📎 Паспорт"],
-                  ["propiska", "📎 Прописка"],
-                  ["rnokpp", "📎 РНОКПП"],
-                ] as const).map(([kind, label]) => {
-                  const fileName = docFiles[kind];
-                  if (fileName) {
-                    return (
-                      <a
-                        key={kind}
-                        href={`https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/documents/${selected.id}/${fileName}`}
-                        target="_blank"
-                        className="block text-center border border-slate-200 text-slate-600 rounded-xl py-2 text-xs font-medium hover:bg-slate-50"
-                      >
-                        {label}
-                      </a>
-                    );
-                  }
+                ) : subsByCourier[selected.id] ? (() => {
+                  const sub = subsByCourier[selected.id];
+                  const weeks = weeksAheadPaid(sub.expires_at);
                   return (
-                    <span
-                      key={kind}
-                      title={docFilesLoading ? "Завантаження..." : "Документ не знайдено"}
-                      className="block text-center border border-slate-100 text-slate-300 rounded-xl py-2 text-xs font-medium cursor-not-allowed"
-                    >
-                      {label}
-                    </span>
+                    <div className="text-sm space-y-2">
+                      {!isPaused(selected) && weeks >= 2 && (
+                        <p className="text-emerald-600 font-medium text-xs">Це і {weeks - 1} {weeksWord(weeks - 1)} наперед</p>
+                      )}
+                      <p className="text-slate-400 text-xs">Сума останньої оплати: {sub.amount} грн</p>
+                    </div>
                   );
-                })}
-              </div>
-
-              <p className="text-xs text-slate-400 text-center mt-3">
-                Зареєстрований: {new Date(selected.created_at).toLocaleDateString("uk-UA")}
-                {selected.contract_signed_at && (
-                  <><br/>Договір: {new Date(selected.contract_signed_at).toLocaleDateString("uk-UA")}</>
+                })() : (
+                  <p className="text-slate-300 text-sm">Немає активної підписки</p>
                 )}
-                {selected.return_signed_at && (
-                  <><br/>Повернення: {new Date(selected.return_signed_at).toLocaleDateString("uk-UA")}</>
+                </section>
+                <details key={`gps-${selected.id}`} className="rounded-xl border border-slate-200 p-4">
+                  <summary className="text-sm font-semibold text-slate-800 cursor-pointer select-none">📡 Скутер та GPS-блокування</summary>
+                  <div className="mt-3">
+                <div className="flex gap-2 items-center mb-2">
+                  <select
+                    value={scooterAssignDraft || courierScooter?.id || ""}
+                    onChange={e => setScooterAssignDraft(e.target.value)}
+                    className="flex-1 text-sm rounded-lg border border-slate-200 px-2 py-1.5 focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="">— не прив&apos;язано —</option>
+                    {allScooters.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}{s.city ? ` · ${s.city}` : ""}{s.courier_id && s.courier_id !== selected.id ? " (зайнятий)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {(() => {
+                    const draft = scooterAssignDraft || courierScooter?.id || "";
+                    const current = courierScooter?.id || "";
+                    if (draft === current) return null;
+                    return draft === "" ? (
+                      <button
+                        onClick={unassignScooterFromCourier}
+                        disabled={scooterAssignLoading}
+                        className="text-xs bg-slate-200 text-slate-700 rounded-lg px-3 py-1.5 font-medium hover:bg-slate-300 disabled:opacity-50 shrink-0"
+                      >
+                        Відв&apos;язати
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => assignScooterToCourier(selected.id, draft)}
+                        disabled={scooterAssignLoading}
+                        className="text-xs bg-blue-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-blue-700 disabled:opacity-50 shrink-0"
+                      >
+                        Призначити
+                      </button>
+                    );
+                  })()}
+                </div>
+                {courierScooterLoading ? (
+                  <p className="text-xs text-slate-400">Завантаження...</p>
+                ) : !courierScooter ? (
+                  <p className="text-xs text-slate-400">
+                    Скутер ще не прив&apos;язаний до цього кур&apos;єра — обери зі списку вище. Дані трекера (SIM, ID) редагуються на вкладці{" "}
+                    <a href="/admin/scooters" className="text-blue-600 hover:underline">Скутери</a> або{" "}
+                    <a href="/admin/gps" className="text-blue-600 hover:underline">GPS</a>.
+                  </p>
+                ) : (
+                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-2">
+                    <p className="flex justify-between font-medium text-slate-800">
+                      <span>{courierScooter.name}{courierScooter.model ? ` (${courierScooter.model})` : ""}</span>
+                      {courierScooter.gps_locked ? (
+                        <span className="text-red-600">🔒 Заблоковано</span>
+                      ) : (
+                        <span className="text-green-600">🟢 Активний</span>
+                      )}
+                    </p>
+                    {!courierScooter.gps_sim_phone ? (
+                      <p className="text-slate-400">SIM трекера не вказана (додай у Скутери → GPS)</p>
+                    ) : (
+                      <div className="flex gap-2 pt-1">
+                        {courierScooter.gps_locked ? (
+                          <button
+                            onClick={unblockCourierScooterGps}
+                            disabled={gpsActionLoading}
+                            className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs font-medium hover:bg-green-700 disabled:opacity-50"
+                          >
+                            Розблокувати по GPS
+                          </button>
+                        ) : (
+                          <button
+                            onClick={blockCourierScooterGps}
+                            disabled={gpsActionLoading}
+                            className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                          >
+                            Заблокувати по GPS
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <p className="text-slate-400 mt-1">
+                      {courierScooter.gps_last_ack_at ? (
+                        <>Трекер відповів: «{courierScooter.gps_last_ack_text}» о {new Date(courierScooter.gps_last_ack_at).toLocaleString("uk-UA")}</>
+                      ) : (
+                        "Підтвердження від трекера ще не надходило"
+                      )}
+                    </p>
+                  </div>
                 )}
-              </p>
-
+                  </div>
+                </details>
+                <details key={`pause-${selected.id}`} open={!!selected.paused_from} className="rounded-xl border border-slate-200 p-4">
+                  <summary className="text-sm font-semibold text-slate-800 cursor-pointer select-none">⏸ Пауза (VIP-виняток)</summary>
+                  <div className="mt-3">
+                {selected.paused_from ? (
+                  <div className="bg-amber-50 border border-amber-100 rounded-lg p-2.5 text-xs space-y-2">
+                    <p className="text-amber-800">
+                      На паузі з <b>{new Date(selected.paused_from).toLocaleDateString("uk-UA")}</b>
+                      {selected.paused_until ? <> по <b>{new Date(selected.paused_until).toLocaleDateString("uk-UA")}</b></> : null}
+                      . Оплата не нараховується.
+                    </p>
+                    <button
+                      onClick={() => resumeCourierNow(selected.id)}
+                      className="w-full py-1.5 rounded-lg text-xs font-medium bg-amber-600 text-white hover:bg-amber-700"
+                    >
+                      ▶️ Зняти з паузи зараз
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="date"
+                        value={pauseFromDate}
+                        onChange={e => setPauseFromDate(e.target.value)}
+                        className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                      />
+                      <input
+                        type="date"
+                        value={pauseToDate}
+                        onChange={e => setPauseToDate(e.target.value)}
+                        className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <button
+                      onClick={() => pauseCourier(selected.id, pauseFromDate, pauseToDate)}
+                      className="w-full py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    >
+                      ⏸ Поставити на паузу
+                    </button>
+                  </div>
+                )}
+                  </div>
+                </details>
+                <section className="rounded-xl border border-slate-200 p-4 flex-1">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">📝 Коментар (видно лише в адмінці)</h3>
+                <textarea
+                  value={selected.admin_comment || ""}
+                  onChange={e => handleFieldChange("admin_comment", e.target.value)}
+                  onBlur={e => saveField(selected.id, "admin_comment", e.target.value)}
+                  placeholder="Нотатка про кур'єра..."
+                  rows={3}
+                  className="w-full text-sm text-slate-700 bg-transparent border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 resize-none"
+                />
+                </section>
               {!selected.deleted_at && (
                 <div className="border-t border-slate-100 pt-4 mt-4">
                   <button
@@ -2575,9 +2618,12 @@ export default function AdminCouriersPage() {
                   </button>
                 </div>
               )}
+                </div>
+              </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {telegramPrompt && (

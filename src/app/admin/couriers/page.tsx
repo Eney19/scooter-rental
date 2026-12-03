@@ -1347,27 +1347,39 @@ export default function AdminCouriersPage() {
               if (other > 0) rows.push({ city: "Інше", n: other });
               return rows;
             };
+            // Сума боргу — та сама жива цифра, що в колонці «Борг» списку
+            // (liveDebtAmount: Нараховано − Оплачено + Пеня), по всіх боржниках.
+            const debtors = activeCouriers.filter(c => c.status === "debtor");
+            const debtOf = (c: Courier) => liveDebtAmount(c, paymentsForCourier(c.id)) || 0;
+            const debtTotal = debtors.reduce((sum, c) => sum + debtOf(c), 0);
+            const debtByCity = (() => {
+              const rows = CITY_ORDER.map(city => ({ city, n: debtors.filter(c => (c.city || "").trim() === city).reduce((s, c) => s + debtOf(c), 0) }));
+              const other = debtors.filter(c => !CITY_ORDER.includes((c.city || "").trim())).reduce((s, c) => s + debtOf(c), 0);
+              if (other > 0) rows.push({ city: "Інше", n: other });
+              return rows;
+            })();
             const todayStr = new Date().toDateString();
             const registeredToday = activeCouriers.filter(c => new Date(c.created_at).toDateString() === todayStr);
             const signedToday = registeredToday.filter(c => c.contract_signed_at).length;
-            const tiles: { label: string; value: number; color: string; cities?: { city: string; n: number }[]; note?: string }[] = [
+            const tiles: { label: string; value: number; color: string; cities?: { city: string; n: number }[]; note?: string; money?: boolean }[] = [
               { label: "Всього зареєстровано", value: activeCouriers.length, color: "text-slate-900" },
               { label: "Активних на підписці", value: activeCouriers.filter(c => c.status === "active").length, color: "text-green-600", cities: byCity(activeCouriers.filter(c => c.status === "active")) },
-              { label: "Боржників", value: activeCouriers.filter(c => c.status === "debtor").length, color: "text-red-600", cities: byCity(activeCouriers.filter(c => c.status === "debtor")) },
+              { label: "Боржників", value: debtors.length, color: "text-red-600", cities: byCity(debtors) },
+              { label: "Сума боргу, грн", value: debtTotal, color: "text-red-700", cities: debtByCity, money: true },
               { label: "Підключено до Telegram", value: activeCouriers.filter(c => c.telegram_chat_id).length, color: "text-sky-600" },
               { label: "Зареєструвалися сьогодні", value: registeredToday.length, color: "text-emerald-600", cities: byCity(registeredToday), note: registeredToday.length > 0 ? `з них підписали договір: ${signedToday}` : undefined },
             ];
             return (
-              <div className={`${selected ? "hidden" : "grid"} grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-4`}>
+              <div className={`${selected ? "hidden" : "grid"} grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4`}>
                 {tiles.map(s => (
                   <div key={s.label} className="bg-white rounded-xl border border-slate-200 p-4 text-center flex flex-col">
-                    <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
+                    <div className={`text-2xl font-bold ${s.color}`}>{s.money ? s.value.toLocaleString("uk-UA") : s.value}</div>
                     <div className="text-xs text-slate-500 mt-1">{s.label}</div>
                     {s.cities && (
                       <div className="flex justify-center flex-wrap gap-x-3 gap-y-1 mt-2 pt-2 border-t border-slate-100 text-xs">
                         {s.cities.map(r => (
                           <span key={r.city} className={r.n > 0 ? "text-slate-700" : "text-slate-300"}>
-                            {r.city} <b className="font-semibold">{r.n}</b>
+                            {r.city} <b className="font-semibold">{s.money ? r.n.toLocaleString("uk-UA") : r.n}</b>
                           </span>
                         ))}
                       </div>

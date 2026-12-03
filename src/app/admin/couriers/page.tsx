@@ -1349,41 +1349,47 @@ export default function AdminCouriersPage() {
             </button>
           </div>
 
-          {/* Stats */}
-          <div className={`${selected ? "hidden" : "grid"} grid-cols-3 gap-3 mb-3`}>
-            {[
-              { label: "Всього", value: activeCouriers.length, color: "text-slate-900" },
-              { label: "Активних", value: activeCouriers.filter(c => c.status === "active").length, color: "text-green-600" },
-              { label: "Очікують", value: activeCouriers.filter(c => !c.status || c.status === "pending").length, color: "text-yellow-600" },
-            ].map(s => (
-              <div key={s.label} className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-                <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-                <div className="text-xs text-slate-500 mt-1">{s.label}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Telegram stats — щоб бачити, чи спрацювала розсилка-нагадування */}
-          <div className={`${selected ? "hidden" : "grid"} grid-cols-3 gap-3 mb-4`}>
-            {[
+          {/* Stats — рахуються з поточного списку курʼєрів (оновлюються при
+              завантаженні сторінки, кнопці «Оновити» і після кожної дії). */}
+          {(() => {
+            const CITY_ORDER = ["Луцьк", "Рівне", "Львів"];
+            const byCity = (list: Courier[]) => {
+              const rows = CITY_ORDER.map(city => ({ city, n: list.filter(c => (c.city || "").trim() === city).length }));
+              const other = list.filter(c => !CITY_ORDER.includes((c.city || "").trim())).length;
+              if (other > 0) rows.push({ city: "Інше", n: other });
+              return rows;
+            };
+            const todayStr = new Date().toDateString();
+            const registeredToday = activeCouriers.filter(c => new Date(c.created_at).toDateString() === todayStr);
+            const signedToday = registeredToday.filter(c => c.contract_signed_at).length;
+            const tiles: { label: string; value: number; color: string; cities?: { city: string; n: number }[]; note?: string }[] = [
+              { label: "Всього зареєстровано", value: activeCouriers.length, color: "text-slate-900" },
+              { label: "Активних на підписці", value: activeCouriers.filter(c => c.status === "active").length, color: "text-green-600", cities: byCity(activeCouriers.filter(c => c.status === "active")) },
+              { label: "Боржників", value: activeCouriers.filter(c => c.status === "debtor").length, color: "text-red-600", cities: byCity(activeCouriers.filter(c => c.status === "debtor")) },
               { label: "Підключено до Telegram", value: activeCouriers.filter(c => c.telegram_chat_id).length, color: "text-sky-600" },
-              {
-                label: "Підключились сьогодні",
-                value: activeCouriers.filter(c => c.telegram_connected_at && new Date(c.telegram_connected_at).toDateString() === new Date().toDateString()).length,
-                color: "text-emerald-600",
-              },
-              {
-                label: "Підключились за 7 днів",
-                value: activeCouriers.filter(c => c.telegram_connected_at && (Date.now() - new Date(c.telegram_connected_at).getTime()) <= 7 * 24 * 60 * 60 * 1000).length,
-                color: "text-emerald-600",
-              },
-            ].map(s => (
-              <div key={s.label} className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-                <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-                <div className="text-xs text-slate-500 mt-1">{s.label}</div>
+              { label: "Зареєструвалися сьогодні", value: registeredToday.length, color: "text-emerald-600", cities: byCity(registeredToday), note: registeredToday.length > 0 ? `з них підписали договір: ${signedToday}` : undefined },
+            ];
+            return (
+              <div className={`${selected ? "hidden" : "grid"} grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-4`}>
+                {tiles.map(s => (
+                  <div key={s.label} className="bg-white rounded-xl border border-slate-200 p-4 text-center flex flex-col">
+                    <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
+                    <div className="text-xs text-slate-500 mt-1">{s.label}</div>
+                    {s.cities && (
+                      <div className="flex justify-center flex-wrap gap-x-3 gap-y-1 mt-2 pt-2 border-t border-slate-100 text-xs">
+                        {s.cities.map(r => (
+                          <span key={r.city} className={r.n > 0 ? "text-slate-700" : "text-slate-300"}>
+                            {r.city} <b className="font-semibold">{r.n}</b>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {s.note && <div className="text-[11px] text-slate-400 mt-1">{s.note}</div>}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
 
           {/* Table */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { getAdminRole, clearAdminRole, type AdminRole } from "@/lib/admin-auth";
+import AdminNav from "@/components/AdminNav";
 import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice } from "@/lib/pricing";
 
 type Courier = {
@@ -1257,20 +1258,7 @@ export default function AdminCouriersPage() {
             Вийти
           </button>
         </div>
-        <nav className="flex gap-4 text-sm mt-3 overflow-x-auto whitespace-nowrap -mx-4 px-4 sm:mx-0 sm:px-0">
-          <span className="text-blue-600 font-medium border-b-2 border-blue-600 pb-1 shrink-0">Кур'єри</span>
-          {role === "admin" && (
-            <>
-              <a href="/admin/scooters" className="text-slate-500 hover:text-slate-700 shrink-0">Скутери</a>
-              <a href="/admin/payments" className="text-slate-500 hover:text-slate-700 shrink-0">Платежі</a>
-              <a href="/admin/calendar" className="text-slate-500 hover:text-slate-700 shrink-0">Календар</a>
-            </>
-          )}
-          <a href="/admin/queue" className="text-slate-500 hover:text-slate-700 shrink-0">Черга</a>
-          <a href="/admin/gps" className="text-slate-500 hover:text-slate-700 shrink-0">GPS</a>
-          <a href="/admin/purchases" className="text-slate-500 hover:text-slate-700 shrink-0">Закупити</a>
-          <a href="/admin/cash" className="text-slate-500 hover:text-slate-700 shrink-0">Каса</a>
-        </nav>
+        <AdminNav current="couriers" role={role} />
       </header>
 
       <div className="p-4 sm:p-6 flex flex-col lg:flex-row gap-6">
@@ -2512,7 +2500,7 @@ export default function AdminCouriersPage() {
                 ) : !courierScooter ? (
                   <p className="text-xs text-slate-400">
                     Скутер ще не прив&apos;язаний до цього кур&apos;єра — обери зі списку вище. Дані трекера (SIM, ID) редагуються на вкладці{" "}
-                    <a href="/admin/scooters" className="text-blue-600 hover:underline">Скутери</a> або{" "}
+                    <a href="/admin/scooters" className="text-blue-600 hover:underline">Парк скутерів</a> або{" "}
                     <a href="/admin/gps" className="text-blue-600 hover:underline">GPS</a>.
                   </p>
                 ) : (

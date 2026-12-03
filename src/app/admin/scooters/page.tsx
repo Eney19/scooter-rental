@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { getAdminRole, clearAdminRole } from "@/lib/admin-auth";
+import AdminNav from "@/components/AdminNav";
 
 type Scooter = {
   id: string;
@@ -165,16 +166,7 @@ export default function AdminScootersPage() {
           </div>
           <button onClick={() => { clearAdminRole(); router.push("/admin"); }} className="text-sm text-slate-400 hover:text-slate-600 shrink-0">Вийти</button>
         </div>
-        <nav className="flex gap-4 text-sm mt-3 overflow-x-auto whitespace-nowrap -mx-4 px-4 sm:mx-0 sm:px-0">
-          <a href="/admin/couriers" className="text-slate-500 hover:text-slate-700 shrink-0">Кур'єри</a>
-          <span className="text-blue-600 font-medium border-b-2 border-blue-600 pb-1 shrink-0">Скутери</span>
-          <a href="/admin/payments" className="text-slate-500 hover:text-slate-700 shrink-0">Платежі</a>
-          <a href="/admin/calendar" className="text-slate-500 hover:text-slate-700 shrink-0">Календар</a>
-          <a href="/admin/queue" className="text-slate-500 hover:text-slate-700 shrink-0">Черга</a>
-          <a href="/admin/purchases" className="text-slate-500 hover:text-slate-700 shrink-0">Закупити</a>
-          <a href="/admin/gps" className="text-slate-500 hover:text-slate-700 shrink-0">GPS</a>
-          <a href="/admin/cash" className="text-slate-500 hover:text-slate-700 shrink-0">Каса</a>
-        </nav>
+        <AdminNav current="scooters" role={"admin"} />
       </header>
 
       <div className="p-4 sm:p-6 flex flex-col lg:flex-row gap-6">

@@ -160,7 +160,6 @@ export default function AdminCouriersPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [rentalTypeFilter, setRentalTypeFilter] = useState("all");
   const [telegramFilter, setTelegramFilter] = useState("all");
-  const [emailFilter, setEmailFilter] = useState("all");
   const [showTrash, setShowTrash] = useState(false);
   const [selected, setSelected] = useState<Courier | null>(null);
   const [showReturnQR, setShowReturnQR] = useState(false);
@@ -169,7 +168,6 @@ export default function AdminCouriersPage() {
   const [deletingIncomplete, setDeletingIncomplete] = useState(false);
   const [deletingCourier, setDeletingCourier] = useState(false);
   const [restoringCourier, setRestoringCourier] = useState(false);
-  const [sendingTelegramReminder, setSendingTelegramReminder] = useState(false);
   const [cashPaymentLoading, setCashPaymentLoading] = useState(false);
   const [showCashDatePicker, setShowCashDatePicker] = useState(false);
   const [cashPaymentDate, setCashPaymentDate] = useState("");
@@ -1196,23 +1194,6 @@ export default function AdminCouriersPage() {
     }
   }
 
-  async function sendTelegramReminderEmails() {
-    setSendingTelegramReminder(true);
-    try {
-      const res = await fetch("/api/admin/telegram-reminder-email", { method: "POST" });
-      const data = await res.json();
-      if (!data.success) {
-        alert(data.error || "Не вдалося надіслати листи");
-        return;
-      }
-      alert(`Надіслано: ${data.sent} з ${data.total}${data.failed ? ` (помилок: ${data.failed})` : ""}`);
-    } catch {
-      alert("Помилка з'єднання");
-    } finally {
-      setSendingTelegramReminder(false);
-    }
-  }
-
   const activeCouriers = couriers.filter(c => !c.deleted_at);
   const trashedCouriers = couriers
     .filter(c => c.deleted_at)
@@ -1230,10 +1211,7 @@ export default function AdminCouriersPage() {
     const matchTelegram =
       telegramFilter === "all" ||
       (telegramFilter === "connected" ? !!c.telegram_chat_id : !c.telegram_chat_id);
-    const matchEmail =
-      emailFilter === "all" ||
-      (emailFilter === "has_email" ? !!c.email : !c.email);
-    return matchSearch && matchCity && matchStatus && matchRentalType && matchTelegram && matchEmail;
+    return matchSearch && matchCity && matchStatus && matchRentalType && matchTelegram;
   });
 
   const cities = ["all", "Луцьк", "Рівне", "Львів"];
@@ -1310,24 +1288,8 @@ export default function AdminCouriersPage() {
               <option value="connected">Підключені</option>
               <option value="not_connected">Не підключені</option>
             </select>
-            <select
-              value={emailFilter}
-              onChange={e => setEmailFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
-            >
-              <option value="all">Email: всі</option>
-              <option value="has_email">Є email</option>
-              <option value="no_email">Без email</option>
-            </select>
             <button onClick={loadCouriers} className="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
               Оновити
-            </button>
-            <button
-              onClick={sendTelegramReminderEmails}
-              disabled={sendingTelegramReminder}
-              className="px-4 py-2.5 border border-sky-200 text-sky-700 bg-sky-50 rounded-xl text-sm font-medium hover:bg-sky-100 disabled:opacity-60"
-            >
-              {sendingTelegramReminder ? "Надсилаємо..." : "📧 Нагадати про Telegram"}
             </button>
             <button
               onClick={() => { setShowTrash(v => !v); selectCourier(null); }}

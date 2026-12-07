@@ -436,7 +436,18 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
     depositAmount = 0
   ): RentalLedger {
     const dayRate = weeklyPrice / 7;
-    const start = subscriptionStartDate ? startOfDay(new Date(subscriptionStartDate)) : null;
+    // Немає дати старту підписки (старі записи до появи цього поля) —
+    // нараховуємо від першої оплати оренди, так само як
+    // recalculateDebtFromHistory рахує "оплачено по". Без цього в такого
+    // курʼєра "Період оренди" був 0 днів і "Нараховано" 0 грн, тож борг за
+    // оренду не рахувався зовсім і лишалась тільки пеня (Гаврильчик Ярослав,
+    // 07.12.2026: 96 днів прострочення, але "Залишок боргу 0").
+    const firstRentPayment = payments
+      .filter(p => p.status !== "failed" && !isPenaltyPayment(p))
+      .map(p => new Date(p.created_at))
+      .sort((a, b) => a.getTime() - b.getTime())[0];
+    const startSource = subscriptionStartDate ? new Date(subscriptionStartDate) : firstRentPayment ?? null;
+    const start = startSource ? startOfDay(startSource) : null;
     const end = startOfDay(returnDate ? new Date(returnDate) : new Date());
 
     let periodDays = 0;

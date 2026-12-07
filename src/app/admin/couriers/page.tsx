@@ -1821,7 +1821,16 @@ export default function AdminCouriersPage() {
               )}
 
               {/* Ключові цифри: борг, оплачено до, взяв/здав, що в боті */}
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                <div className="rounded-xl px-4 py-3 bg-slate-900 text-white">
+                  <p className="text-xs text-slate-300">Тариф на тиждень</p>
+                  <p className="text-xl font-bold mt-0.5">{getWeeklyPrice(selected).toLocaleString("uk-UA")} грн</p>
+                  <p className="text-xs text-slate-300 mt-0.5 truncate">
+                    {selected.rental_type === "battery_only"
+                      ? `акумулятор · ≈${Math.round(getWeeklyPrice(selected) / 7)} грн/день`
+                      : `скутер ${getScooterWeeklyPrice(selected)}${getBatteryWeeklyPrice(selected.battery_types) > 0 ? ` + акумулятор ${getBatteryWeeklyPrice(selected.battery_types)}` : ""} · ≈${Math.round(getWeeklyPrice(selected) / 7)} грн/день`}
+                  </p>
+                </div>
                 <div className={`rounded-xl px-4 py-3 ${debtNow > 0 ? "bg-red-50 border border-red-200" : "bg-slate-50"}`}>
                   <p className="text-xs text-slate-500">Борг</p>
                   <p className={`text-xl font-bold mt-0.5 ${debtNow > 0 ? "text-red-700" : "text-emerald-700"}`}>{debtNow.toLocaleString("uk-UA")} грн</p>

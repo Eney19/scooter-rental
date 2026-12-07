@@ -302,6 +302,33 @@ export default function AdminCouriersPage() {
     });
     setPaymentsByCourier(paymentsMap);
 
+    // Автоматично "натискаємо Застосувати" для всіх боржників: якщо
+    // збережені борг / "боржник з" розходяться з тим, що зараз рахує
+    // леджер з історії платежів, — одразу записуємо свіжі значення (те
+    // саме, що робить щоденний cron debtor-check, тільки без чекання до
+    // ранку). Не чіпаємо: суму, зафіксовану адміном вручну (debt_auto ===
+    // false), курʼєрів на паузі й у кошику, і статус (лише суму й дату).
+    const debtorPatches: { id: string; patch: Partial<Courier> }[] = [];
+    for (const c of (data || []) as Courier[]) {
+      if (c.status !== "debtor" || c.debt_auto === false || c.deleted_at || isPaused(c)) continue;
+      const ledger = calculateDebtLedger(getWeeklyPrice(c), c.subscription_start_date, null, paymentsMap[c.id] || [], !!c.no_penalty, resolveDeposit(c, true));
+      if (ledger.daysLate <= 0) continue;
+      const debtSince = calculateDebtSince(ledger.paidThroughDate).toISOString();
+      const sameSince = (c.debt_since || "").slice(0, 10) === debtSince.slice(0, 10);
+      if (c.debt_amount === ledger.totalOwed && sameSince && c.debt_auto === true) continue;
+      debtorPatches.push({ id: c.id, patch: { debt_amount: ledger.totalOwed, debt_since: debtSince, debt_auto: true } });
+    }
+    if (debtorPatches.length > 0) {
+      const applied: Record<string, Partial<Courier>> = {};
+      for (const { id, patch } of debtorPatches) {
+        const { error } = await supabase.from("couriers").update(patch).eq("id", id);
+        if (error) console.error("auto-apply debt failed", id, error);
+        else applied[id] = patch;
+      }
+      setCouriers(prev => prev.map(c => applied[c.id] ? ({ ...c, ...applied[c.id] } as Courier) : c));
+      setSelected(prev => prev && applied[prev.id] ? ({ ...prev, ...applied[prev.id] } as Courier) : prev);
+    }
+
     const { data: scootersData } = await supabase
       .from("scooters")
       .select("id, name, city, courier_id")

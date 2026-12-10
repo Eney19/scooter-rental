@@ -174,6 +174,7 @@ export default function AdminCouriersPage() {
   const [cashRentAmount, setCashRentAmount] = useState("");
   const [cashDepositAmount, setCashDepositAmount] = useState("");
   const [cashPenaltyAmount, setCashPenaltyAmount] = useState("");
+  const [sendingInviteSms, setSendingInviteSms] = useState(false);
   const [cashTariff, setCashTariff] = useState("");
   const [cashPreviewLoading, setCashPreviewLoading] = useState(false);
   const [issueBatteryId, setIssueBatteryId] = useState("");
@@ -886,6 +887,26 @@ export default function AdminCouriersPage() {
     setCouriers(prev => prev.map(c => c.id === selected.id ? ({ ...c, ...patch } as Courier) : c));
     setSelected(prev => prev ? ({ ...prev, ...patch } as Courier) : null);
     setRecalcResult(null);
+  }
+
+  // SMS з особистим посиланням на Telegram-бот (t.me/<bot>?start=<id>) —
+  // курʼєр відкриває його і одразу підключається до своєї картки.
+  async function sendTelegramInviteSms(courierId: string, phone: string) {
+    if (!confirm(`Надіслати SMS із запрошенням у Telegram-бот на ${phone}?`)) return;
+    setSendingInviteSms(true);
+    try {
+      const res = await fetch("/api/admin/telegram-invite-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courierId }),
+      });
+      const data = await res.json();
+      alert(data.success ? `SMS із запрошенням надіслано на ${data.phone}` : (data.error || "Не вдалося надіслати SMS"));
+    } catch {
+      alert("Помилка мережі. Спробуйте ще раз");
+    } finally {
+      setSendingInviteSms(false);
+    }
   }
 
   function handleFieldChange(field: keyof Courier, value: string) {
@@ -1619,6 +1640,15 @@ export default function AdminCouriersPage() {
                   />
                   <p className="text-slate-500 text-sm mt-0.5">
                     {selected.phone}{selected.city ? ` · ${selected.city}` : ""} · {selected.telegram_chat_id ? "Telegram підключено" : "Telegram не підключено"}
+                    {!selected.telegram_chat_id && (
+                      <button
+                        onClick={() => sendTelegramInviteSms(selected.id, selected.phone)}
+                        disabled={sendingInviteSms}
+                        className="ml-2 align-middle text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 hover:bg-sky-100 disabled:opacity-60"
+                      >
+                        {sendingInviteSms ? "Надсилаємо..." : "📲 Запросити SMS"}
+                      </button>
+                    )}
                   </p>
                   <div className="flex flex-wrap gap-1.5 mt-3" role="group" aria-label="Статус курʼєра">
                     {["active", "pending", "inactive", "debtor"].map(s => (

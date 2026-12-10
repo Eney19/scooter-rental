@@ -9,7 +9,7 @@ import {
   DEBT_PENALTY_PER_DAY,
   getScooterWeeklyPrice,
 } from "@/lib/pricing";
-import { loadCourierDebtLedger } from "@/lib/debt";
+import { loadCourierDebtLedger, recordTariffChange } from "@/lib/debt";
 import { computePaymentQuote } from "@/lib/quote";
 import { requestCashPayment } from "@/lib/cash-request";
 import { isPaused } from "@/lib/pause";
@@ -643,6 +643,14 @@ async function commitPlan(chatId: number, messageId: number, courier: Courier, s
       [{ text: "🔁 Спробувати ще раз", callback_data: "c:go" }],
     ]);
     return;
+  }
+
+  // Змінився тариф — фіксуємо дату, щоб минулі дні лишились за старим тарифом.
+  // Лише для активної оренди: при новому взятті ("react") відлік і так з нуля.
+  if (state.mode === "adv") {
+    const oldWeekly = getWeeklyPrice(courier);
+    const newWeekly = getWeeklyPrice({ ...courier, weekly_price: d.base, battery_types: d.batteries });
+    await recordTariffChange(courier.id, oldWeekly, newWeekly);
   }
 
   await clearState(courier.id);

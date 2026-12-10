@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getWeeklyPrice, daysOverdue, resolveDeposit, getBatteryWeeklyPrice, calculateDebtSince, splitRentForDisplay, batteryAmountForLedger, computePaidThrough, PENALTY_PAYMENT_TYPE, rentDueNow } from "@/lib/pricing";
-import { loadCourierDebtLedger } from "@/lib/debt";
+import { loadCourierDebtLedger, loadTariff } from "@/lib/debt";
 import { activateCourier } from "@/lib/subscription";
 import { openRentalPeriod, shouldChargeDeposit } from "@/lib/rental-history";
 import { getAdminChatIds } from "@/lib/telegram";
@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
         .select("id, amount, deposit, battery_amount, created_at, status, type")
         .eq("courier_id", courierId)
         .eq("status", "success");
-      expiresAt = computePaidThrough(historyRows || [], getWeeklyPrice(courier), courier.rental_type, subscriptionStart);
+      expiresAt = computePaidThrough(historyRows || [], await loadTariff(courierId, getWeeklyPrice(courier)), courier.rental_type, subscriptionStart);
     }
     if (!expiresAt) {
       // Запасний варіант (немає дати старту в старих записах): від поточного

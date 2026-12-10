@@ -5,7 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { getAdminRole, clearAdminRole, type AdminRole } from "@/lib/admin-auth";
 import AdminNav from "@/components/AdminNav";
-import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice } from "@/lib/pricing";
+import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice, type TariffChange, type TariffInput } from "@/lib/pricing";
 
 type Courier = {
   id: string;
@@ -104,7 +104,15 @@ function isPaused(c: Courier): boolean {
   return !!c.paused_from;
 }
 
-function liveDebtAmount(c: Courier, payments: RecalcPaymentInput[]): number | null {
+type TariffChangeRow = TariffChange & { id?: string };
+
+// Тариф курʼєра разом з історією змін (tariff_changes): минулі дні
+// рахуються за тарифом, що діяв тоді, а не за поточним.
+function tariffInput(c: Courier, changes?: TariffChangeRow[]): TariffInput {
+  return changes && changes.length > 0 ? { current: getWeeklyPrice(c), changes } : getWeeklyPrice(c);
+}
+
+function liveDebtAmount(c: Courier, payments: RecalcPaymentInput[], changes?: TariffChangeRow[]): number | null {
   // На паузі борг не рахується наживо (і cron не чіпає debt_since/debt_amount) —
   // показуємо лише те, що вже було зафіксовано до паузи.
   if (isPaused(c)) return c.debt_amount ?? null;
@@ -112,7 +120,7 @@ function liveDebtAmount(c: Courier, payments: RecalcPaymentInput[]): number | nu
   if (c.debt_auto === false) return c.debt_amount ?? null;
   // Єдина формула боргу в усій системі: Нараховано (дні оренди × денна
   // ставка, від дати старту підписки) − Оплачено (історія платежів) + Пеня.
-  return calculateDebtLedger(getWeeklyPrice(c), c.subscription_start_date, null, payments, !!c.no_penalty, resolveDeposit(c, true)).totalOwed;
+  return calculateDebtLedger(tariffInput(c, changes), c.subscription_start_date, null, payments, !!c.no_penalty, resolveDeposit(c, true)).totalOwed;
 }
 
 // Скільки повних тижнів наперед оплачено, рахуючи від зараз до expires_at
@@ -211,6 +219,9 @@ export default function AdminCouriersPage() {
   // таблиці списку по тій самій єдиній формулі (calculateDebtLedger), а не
   // лише на картці вибраного кур'єра.
   const [paymentsByCourier, setPaymentsByCourier] = useState<Record<string, RecalcPaymentInput[]>>({});
+  const [tariffChangesByCourier, setTariffChangesByCourier] = useState<Record<string, TariffChangeRow[]>>({});
+  const [newTariffDate, setNewTariffDate] = useState("");
+  const [newTariffOld, setNewTariffOld] = useState("");
   const [rentalHistory, setRentalHistory] = useState<RentalPeriod[]>([]);
   const [rentalHistoryLoading, setRentalHistoryLoading] = useState(false);
   const [courierScooter, setCourierScooter] = useState<{
@@ -264,7 +275,7 @@ export default function AdminCouriersPage() {
         return;
       }
       setRecalcResult(calculateDebtLedger(
-        getWeeklyPrice(selected),
+        tariffInput(selected, tariffChangesByCourier[selected.id]),
         selected.subscription_start_date,
         selected.status === "inactive" ? selected.return_signed_at : null,
         courierPayments,
@@ -273,7 +284,7 @@ export default function AdminCouriersPage() {
       ));
     }
     recomputeDebt();
-  }, [selected, courierPayments, courierPaymentsLoading]);
+  }, [selected, courierPayments, courierPaymentsLoading, tariffChangesByCourier]);
 
   async function loadCouriers() {
     setLoading(true);
@@ -303,6 +314,17 @@ export default function AdminCouriersPage() {
     });
     setPaymentsByCourier(paymentsMap);
 
+    // Історія змін тарифу (якщо таблиці ще немає — просто порожньо).
+    const { data: tariffRows } = await supabase
+      .from("tariff_changes")
+      .select("id, courier_id, effective_from, old_price, new_price")
+      .order("effective_from", { ascending: true });
+    const tariffMap: Record<string, TariffChangeRow[]> = {};
+    (tariffRows || []).forEach((r: TariffChangeRow & { courier_id: string }) => {
+      (tariffMap[r.courier_id] ??= []).push({ id: r.id, effective_from: r.effective_from, old_price: Number(r.old_price), new_price: Number(r.new_price) });
+    });
+    setTariffChangesByCourier(tariffMap);
+
     // Автоматично "натискаємо Застосувати" для всіх боржників: якщо
     // збережені борг / "боржник з" розходяться з тим, що зараз рахує
     // леджер з історії платежів, — одразу записуємо свіжі значення (те
@@ -312,7 +334,7 @@ export default function AdminCouriersPage() {
     const debtorPatches: { id: string; patch: Partial<Courier> }[] = [];
     for (const c of (data || []) as Courier[]) {
       if (c.status !== "debtor" || c.debt_auto === false || c.deleted_at || isPaused(c)) continue;
-      const ledger = calculateDebtLedger(getWeeklyPrice(c), c.subscription_start_date, null, paymentsMap[c.id] || [], !!c.no_penalty, resolveDeposit(c, true));
+      const ledger = calculateDebtLedger(tariffInput(c, tariffMap[c.id]), c.subscription_start_date, null, paymentsMap[c.id] || [], !!c.no_penalty, resolveDeposit(c, true));
       if (ledger.daysLate <= 0) continue;
       const debtSince = calculateDebtSince(ledger.paidThroughDate).toISOString();
       const sameSince = (c.debt_since || "").slice(0, 10) === debtSince.slice(0, 10);
@@ -534,7 +556,7 @@ export default function AdminCouriersPage() {
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     if (successPayments.length === 0) return;
 
-    const paidThrough = computePaidThrough(successPayments, getWeeklyPrice(courier), courier.rental_type, subscriptionStart);
+    const paidThrough = computePaidThrough(successPayments, tariffInput(courier, tariffChangesByCourier[courier.id]), courier.rental_type, subscriptionStart);
     if (!paidThrough) return;
     const last = successPayments[successPayments.length - 1];
 
@@ -835,7 +857,7 @@ export default function AdminCouriersPage() {
     const c = couriers.find(x => x.id === id) ?? (selected?.id === id ? selected : null);
     const patch: Record<string, unknown> = { no_penalty: value };
     if (c && c.status === "debtor" && c.debt_auto && c.debt_since) {
-      patch.debt_amount = calculateDebtLedger(getWeeklyPrice(c), c.subscription_start_date, null, paymentsForCourier(id), value, resolveDeposit(c, true)).totalOwed;
+      patch.debt_amount = calculateDebtLedger(tariffInput(c, tariffChangesByCourier[id]), c.subscription_start_date, null, paymentsForCourier(id), value, resolveDeposit(c, true)).totalOwed;
     }
     const { error } = await supabase.from("couriers").update(patch).eq("id", id);
     if (error) {
@@ -925,6 +947,42 @@ export default function AdminCouriersPage() {
     if (field === "city") loadBotPreview(id);
   }
 
+  // Записує зміну загального тарифу (з сьогоднішнього дня) в історію, щоб
+  // минулі дні лишились за старим тарифом. Викликається ПІСЛЯ успішного
+  // збереження полів, що впливають на тариф (тариф скутера, акумулятор,
+  // тип оренди); `couriers` у цей момент ще містить старі значення.
+  async function addTariffChange(courierId: string, oldPrice: number, newPrice: number, effectiveFrom: string) {
+    if (!oldPrice || !newPrice || oldPrice === newPrice) return;
+    const row = { courier_id: courierId, effective_from: effectiveFrom, old_price: oldPrice, new_price: newPrice };
+    const { data, error } = await supabase.from("tariff_changes").insert(row).select("id").single();
+    if (error) {
+      console.error("tariff_changes insert failed", error);
+      alert(`Тариф збережено, але не вдалося записати історію зміни тарифу: ${error.message}`);
+      return;
+    }
+    setTariffChangesByCourier(prev => ({
+      ...prev,
+      [courierId]: [...(prev[courierId] || []), { id: data?.id, effective_from: effectiveFrom, old_price: oldPrice, new_price: newPrice }]
+        .sort((a, b) => new Date(a.effective_from).getTime() - new Date(b.effective_from).getTime()),
+    }));
+  }
+
+  async function trackTariffChange(courierId: string, patch: Partial<Courier>) {
+    const before = couriers.find(c => c.id === courierId);
+    if (!before) return;
+    await addTariffChange(courierId, getWeeklyPrice(before), getWeeklyPrice({ ...before, ...patch }), new Date().toISOString());
+  }
+
+  async function deleteTariffChange(courierId: string, changeId: string) {
+    if (!confirm("Видалити цей запис з історії тарифу? Борг перерахується.")) return;
+    const { error } = await supabase.from("tariff_changes").delete().eq("id", changeId);
+    if (error) {
+      alert(`Не вдалося видалити: ${error.message}`);
+      return;
+    }
+    setTariffChangesByCourier(prev => ({ ...prev, [courierId]: (prev[courierId] || []).filter(ch => ch.id !== changeId) }));
+  }
+
   async function saveNumberField(id: string, field: string, value: string) {
     const num = value.trim() === "" ? null : Number(value);
     const { error } = await supabase.from("couriers").update({ [field]: num }).eq("id", id);
@@ -933,6 +991,7 @@ export default function AdminCouriersPage() {
       alert(`Не вдалося зберегти поле "${field}": ${error.message}`);
       return;
     }
+    if (field === "weekly_price") await trackTariffChange(id, { weekly_price: num } as Partial<Courier>);
     setCouriers(prev => prev.map(c => c.id === id ? ({ ...c, [field]: num } as Courier) : c));
     if (selected?.id === id) setSelected(prev => prev ? ({ ...prev, [field]: num } as Courier) : null);
     if (field === "weekly_price" || field === "deposit_amount") loadBotPreview(id);
@@ -953,6 +1012,7 @@ export default function AdminCouriersPage() {
       alert(`Не вдалося зберегти: ${error.message}`);
       return;
     }
+    await trackTariffChange(courierId, { battery_types: [issueBatteryId] });
     setCouriers(prev => prev.map(c => c.id === courierId ? { ...c, battery_types: [issueBatteryId] } : c));
     if (selected?.id === courierId) {
       setSelected(prev => prev ? { ...prev, battery_types: [issueBatteryId] } : null);
@@ -986,6 +1046,7 @@ export default function AdminCouriersPage() {
       alert(`Не вдалося зберегти: ${error.message}`);
       return;
     }
+    await trackTariffChange(courierId, { battery_types: [] });
     setCouriers(prev => prev.map(c => c.id === courierId ? { ...c, battery_types: [] } : c));
     if (selected?.id === courierId) {
       setSelected(prev => prev ? { ...prev, battery_types: [] } : null);
@@ -1015,6 +1076,7 @@ export default function AdminCouriersPage() {
       alert(`Не вдалося зберегти: ${error.message}`);
       return;
     }
+    await trackTariffChange(courierId, update);
     setCouriers(prev => prev.map(c => c.id === courierId ? { ...c, ...update } : c));
     if (selected?.id === courierId) {
       setSelected(prev => prev ? { ...prev, ...update } : null);
@@ -1360,7 +1422,7 @@ export default function AdminCouriersPage() {
             // Сума боргу — та сама жива цифра, що в колонці «Борг» списку
             // (liveDebtAmount: Нараховано − Оплачено + Пеня), по всіх боржниках.
             const debtors = activeCouriers.filter(c => c.status === "debtor");
-            const debtOf = (c: Courier) => liveDebtAmount(c, paymentsForCourier(c.id)) || 0;
+            const debtOf = (c: Courier) => liveDebtAmount(c, paymentsForCourier(c.id), tariffChangesByCourier[c.id]) || 0;
             const debtTotal = debtors.reduce((sum, c) => sum + debtOf(c), 0);
             const debtByCity = (() => {
               const rows = CITY_ORDER.map(city => ({ city, n: debtors.filter(c => (c.city || "").trim() === city).reduce((s, c) => s + debtOf(c), 0) }));
@@ -1480,7 +1542,7 @@ export default function AdminCouriersPage() {
                       </td>
                       <td className={`${selected ? "hidden" : ""} px-4 py-3`}>
                         {(() => {
-                          const amount = liveDebtAmount(c, paymentsForCourier(c.id));
+                          const amount = liveDebtAmount(c, paymentsForCourier(c.id), tariffChangesByCourier[c.id]);
                           return amount ? (
                             <span className="font-semibold text-red-600">{amount.toLocaleString("uk-UA")} грн</span>
                           ) : (
@@ -1515,7 +1577,7 @@ export default function AdminCouriersPage() {
           const showDebtTop = selected.status === "debtor" || selected.status === "inactive";
           const sub = subsByCourier[selected.id];
           const paused = isPaused(selected);
-          const debtNow = selected.status === "debtor" ? (liveDebtAmount(selected, paymentsForCourier(selected.id)) || 0) : 0;
+          const debtNow = selected.status === "debtor" ? (liveDebtAmount(selected, paymentsForCourier(selected.id), tariffChangesByCourier[selected.id]) || 0) : 0;
           const daysToExpiry = sub ? Math.ceil((new Date(sub.expires_at).getTime() - Date.now()) / 86400000) : null;
           const lastRental = rentalHistory[0];
           const rentalWhat = (r: RentalPeriod) => r.scooter_model || (getBatteryLabels(r.battery_types).join(", ") || "—");
@@ -1606,7 +1668,7 @@ export default function AdminCouriersPage() {
                     <span className="text-slate-400 w-24 shrink-0 text-xs">Сума боргу</span>
                     <input
                       type="number"
-                      value={liveDebtAmount(selected, paymentsForCourier(selected.id)) ?? selected.debt_amount ?? ""}
+                      value={liveDebtAmount(selected, paymentsForCourier(selected.id), tariffChangesByCourier[selected.id]) ?? selected.debt_amount ?? ""}
                       placeholder="0"
                       onChange={e => handleFieldChange("debt_amount" as keyof Courier, e.target.value)}
                       onBlur={e => saveDebtAmount(selected.id, e.target.value)}
@@ -2103,6 +2165,47 @@ export default function AdminCouriersPage() {
                   </button>
                 )}
                   </div>
+                  <div className="mt-4 border-t border-slate-100 pt-3">
+                    <p className="text-xs text-slate-400 mb-2">Історія тарифу (минулі дні рахуються за тарифом, що діяв тоді)</p>
+                    {(tariffChangesByCourier[selected.id] || []).length === 0 ? (
+                      <p className="text-xs text-slate-400">Змін не було — увесь період за поточним тарифом {getWeeklyPrice(selected)} грн/тиж.</p>
+                    ) : (
+                      <div className="space-y-1">
+                        {(tariffChangesByCourier[selected.id] || []).map((ch, i) => (
+                          <div key={ch.id || i} className="flex items-center justify-between gap-2 text-sm">
+                            <span>з <b>{new Date(ch.effective_from).toLocaleDateString("uk-UA")}</b>: {ch.old_price} → {ch.new_price} грн/тиж</span>
+                            {ch.id && (
+                              <button onClick={() => deleteTariffChange(selected.id, ch.id as string)} aria-label="Видалити запис" className="text-xs text-red-500 hover:text-red-700">✕</button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-end gap-2 mt-3">
+                      <label className="text-xs text-slate-500">
+                        Тариф змінено з дати
+                        <input type="date" value={newTariffDate} onChange={e => setNewTariffDate(e.target.value)} className="block mt-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500" />
+                      </label>
+                      <label className="text-xs text-slate-500">
+                        До цієї дати тариф був, грн/тиж
+                        <input type="number" value={newTariffOld} onChange={e => setNewTariffOld(e.target.value)} placeholder="2400" className="block mt-1 w-28 rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500" />
+                      </label>
+                      <button
+                        onClick={async () => {
+                          const oldP = Number(newTariffOld);
+                          if (!newTariffDate || !oldP) { alert("Вкажіть дату зміни і тариф, що був до неї"); return; }
+                          // Новий тариф цього запису — той, що діяв після дати: наступний запис історії або поточний.
+                          const later = (tariffChangesByCourier[selected.id] || []).find(ch => new Date(ch.effective_from) > new Date(newTariffDate));
+                          const newP = later ? later.old_price : getWeeklyPrice(selected);
+                          await addTariffChange(selected.id, oldP, newP, new Date(newTariffDate).toISOString());
+                          setNewTariffDate(""); setNewTariffOld("");
+                        }}
+                        className="text-xs font-medium text-blue-700 bg-blue-50 rounded-lg px-3 py-2 hover:bg-blue-100"
+                      >
+                        + Додати зміну заднім числом
+                      </button>
+                    </div>
+                  </div>
                 </section>
                 <section className="rounded-xl border border-slate-200 p-4">
                   <h3 className="text-sm font-semibold text-slate-800 mb-3">📅 Історія оренди — взяв / здав</h3>
@@ -2338,7 +2441,7 @@ export default function AdminCouriersPage() {
                   <p className="text-slate-300 text-sm">Платежів ще немає</p>
                 ) : (
                   <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {(() => { const paymentPeriods = computePaymentPeriods(courierPayments, getWeeklyPrice(selected), selected.rental_type, selected.subscription_start_date); return courierPayments.map((p) => {
+                    {(() => { const paymentPeriods = computePaymentPeriods(courierPayments, tariffInput(selected, tariffChangesByCourier[selected.id]), selected.rental_type, selected.subscription_start_date); return courierPayments.map((p) => {
                       const isFailed = p.status === "failed";
                       // Пеня — окремий платіж: без розбивки на скутер/дні.
                       const isPenalty = isPenaltyPayment(p);

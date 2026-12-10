@@ -185,6 +185,72 @@ const WEEKLY_PRICE_BY_CITY: Record<string, number> = {
 // готівкових оплат заднім числом) "Оплачено до" і "+N тижнів наперед"
 // рахувались неправильно (Галас Володимир Сергійович, 28.11.2026).
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Історія тарифу. Коли курʼєру змінюють тариф, у tariff_changes пишемо
+// "до дати X тариф був old_price, з неї — new_price". Борг і "оплачено до"
+// рахуються ПО ДНЯХ за тим тарифом, що діяв саме того дня: минуле лишається
+// за старим тарифом, новий діє лише з дати зміни. Раніше весь період оренди
+// перераховувався за поточним тарифом, і підвищення тарифу заднім числом
+// робило курʼєра боржником (Сташків Михайло, 2400 → 2800).
+// Можна передати просто число (тариф без історії) — тоді як і раніше.
+// ---------------------------------------------------------------------------
+export type TariffChange = { effective_from: string; old_price: number; new_price: number };
+export type TariffInput = number | { current: number; changes: TariffChange[] };
+
+export function currentWeeklyOf(t: TariffInput): number {
+  return typeof t === "number" ? t : t.current;
+}
+
+// Тижневий тариф, що діяв у конкретний день.
+export function tariffRateFn(t: TariffInput): (day: Date) => number {
+  if (typeof t === "number") return () => t;
+  const sorted = t.changes
+    .map(ch => ({ at: dayStart(new Date(ch.effective_from)).getTime(), old: Number(ch.old_price) || 0 }))
+    .sort((a, b) => a.at - b.at);
+  const current = t.current;
+  return (day: Date) => {
+    const x = dayStart(day).getTime();
+    for (const ch of sorted) if (x < ch.at) return ch.old;
+    return current;
+  };
+}
+
+function dayStart(d: Date): Date {
+  const copy = new Date(d);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+// Від дати `from` "витрачаємо" суму `amount` день за днем за тарифом того
+// дня; повертає дату, по яку вистачило (неповний день не рахується).
+export function advanceByAmount(from: Date, amount: number, t: TariffInput): Date {
+  const rate = tariffRateFn(t);
+  const d = new Date(from);
+  let left = amount;
+  for (let i = 0; i < 3700; i++) {
+    const cost = rate(d) / 7;
+    if (cost <= 0 || left + 1e-6 < cost) break;
+    left -= cost;
+    d.setDate(d.getDate() + 1);
+  }
+  return d;
+}
+
+// Сума нарахованої оренди за дні [start; end] включно, кожен день за своїм тарифом.
+export function accruedBetween(start: Date, end: Date, t: TariffInput): { days: number; amount: number } {
+  const rate = tariffRateFn(t);
+  const d = dayStart(start);
+  const last = dayStart(end).getTime();
+  let days = 0;
+  let amount = 0;
+  while (d.getTime() <= last && days < 3700) {
+    amount += rate(d) / 7;
+    days++;
+    d.setDate(d.getDate() + 1);
+  }
+  return { days, amount };
+}
+
 export type PeriodPayment = {
   id: string;
   amount: number;
@@ -204,7 +270,7 @@ export function rentPortionOfPayment(p: PeriodPayment, rentalType: string | null
 
 export function computePaymentPeriods(
   payments: PeriodPayment[],
-  weeklyPrice: number,
+  weeklyPrice: TariffInput,
   rentalType: string | null | undefined,
   subscriptionStart?: string | null
 ): Record<string, { start: Date; end: Date }> {
@@ -213,7 +279,6 @@ export function computePaymentPeriods(
     .slice()
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
-  const dayRate = weeklyPrice > 0 ? weeklyPrice / 7 : 0;
   const startDate = subscriptionStart ? new Date(subscriptionStart) : null;
   const startDay = startDate ? new Date(startDate) : null;
   if (startDay) startDay.setHours(0, 0, 0, 0);
@@ -240,9 +305,7 @@ export function computePaymentPeriods(
       prevEnd = paidAt;
     }
     cumulative += rentPortionOfPayment(p, rentalType);
-    const days = dayRate > 0 ? Math.floor(cumulative / dayRate + 1e-9) : 0;
-    const end = new Date(anchor as Date);
-    end.setDate(end.getDate() + days);
+    const end = advanceByAmount(anchor as Date, cumulative, weeklyPrice);
     periods[p.id] = { start: prevEnd as Date, end };
     prevEnd = end;
   }
@@ -252,7 +315,7 @@ export function computePaymentPeriods(
 // Кінцева дата "Оплачено до" для поточної підписки (null — платежів нема).
 export function computePaidThrough(
   payments: PeriodPayment[],
-  weeklyPrice: number,
+  weeklyPrice: TariffInput,
   rentalType: string | null | undefined,
   subscriptionStart?: string | null
 ): Date | null {
@@ -355,13 +418,12 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
   };
 
   export function recalculateDebtFromHistory(
-    weeklyPrice: number,
+    weeklyPrice: TariffInput,
     subscriptionStartDate: string | Date | null,
     payments: RecalcPaymentInput[],
     noPenalty = false,
     depositAmount = 0
   ): RecalculatedDebt {
-    const dayRate = weeklyPrice / 7;
     const successPayments = payments
       .filter(p => p.status !== "failed" && !isPenaltyPayment(p))
       .slice()
@@ -381,18 +443,16 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
         scooterAmount -= deduct;
         depositLeft -= deduct;
       }
-      if (scooterAmount <= 0 || dayRate <= 0) continue;
-      const daysCovered = Math.floor(scooterAmount / dayRate);
-      const next = new Date(paidThrough);
-      next.setDate(next.getDate() + daysCovered);
-      paidThrough = next;
+      if (scooterAmount <= 0) continue;
+      // Скільки днів покриває платіж — за тарифом, що діяв у ті дні.
+      paidThrough = advanceByAmount(paidThrough, scooterAmount, weeklyPrice);
     }
 
     const daysLate = daysOverdue(paidThrough);
     if (daysLate <= 0) {
       return { paidThroughDate: paidThrough, daysLate: 0, rentOwed: 0, penalty: 0, totalDebt: 0 };
     }
-    const rentOwed = calculateOwedRent(weeklyPrice, daysLate);
+    const rentOwed = calculateOwedRent(currentWeeklyOf(weeklyPrice), daysLate);
     const debtSince = calculateDebtSince(paidThrough);
     const penalty = calculatePenalty(daysSinceDebt(debtSince), noPenalty);
     return { paidThroughDate: paidThrough, daysLate, rentOwed, penalty, totalDebt: rentOwed + penalty };
@@ -428,14 +488,13 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
   }
 
   export function calculateRentalLedger(
-    weeklyPrice: number,
+    weeklyPrice: TariffInput,
     subscriptionStartDate: string | Date | null,
     returnDate: string | Date | null,
     payments: RecalcPaymentInput[],
     noPenalty = false,
     depositAmount = 0
   ): RentalLedger {
-    const dayRate = weeklyPrice / 7;
     // Немає дати старту підписки (старі записи до появи цього поля) —
     // нараховуємо від першої оплати оренди, так само як
     // recalculateDebtFromHistory рахує "оплачено по". Без цього в такого
@@ -450,13 +509,11 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
     const start = startSource ? startOfDay(startSource) : null;
     const end = startOfDay(returnDate ? new Date(returnDate) : new Date());
 
-    let periodDays = 0;
-    if (start) {
-      const diffMs = end.getTime() - start.getTime();
-      periodDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1); // обидві дати включно
-    }
-
-    const accrued = Math.round(periodDays * dayRate);
+    // Кожен день — за тарифом, що діяв саме того дня (історія тарифу).
+    const { days: periodDays, amount: accruedRaw } = start && end.getTime() >= start.getTime()
+      ? accruedBetween(start, end, weeklyPrice)
+      : { days: 0, amount: 0 };
+    const accrued = Math.round(accruedRaw);
 
     // grossPaid — усе, що курʼєр фактично вніс за оренду (скутер + акумулятор);
     // depositDeducted — стандартний завдаток для міста (getDepositAmount/
@@ -491,7 +548,7 @@ export function batteryAmountForLedger(rentalType: string | null | undefined, ba
   };
 
   export function calculateDebtLedger(
-    weeklyPrice: number,
+    weeklyPrice: TariffInput,
     subscriptionStartDate: string | Date | null,
     returnDate: string | Date | null,
     payments: RecalcPaymentInput[],

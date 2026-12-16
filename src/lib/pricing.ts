@@ -27,7 +27,7 @@ const WEEKLY_PRICE_BY_CITY: Record<string, number> = {
       // акумулятор видано без вибору в battery_types, або тариф
       // домовлений індивідуально). Якщо не задане — тариф як завжди
       // рахується від обраних акумуляторів.
-      if (courier.weekly_price && courier.weekly_price > 0) return courier.weekly_price;
+      if (courier.weekly_price && Number(courier.weekly_price) > 0) return Number(courier.weekly_price);
       return getBatteryWeeklyPrice(courier.battery_types);
     }
     return getScooterWeeklyPrice(courier) + getBatteryWeeklyPrice(courier.battery_types);
@@ -37,7 +37,7 @@ const WEEKLY_PRICE_BY_CITY: Record<string, number> = {
   // або стандартний для міста. Для "лише акумулятор" — 0.
   export function getScooterWeeklyPrice(courier: { city?: string | null; weekly_price?: number | null; rental_type?: string | null }): number {
     if (courier.rental_type === "battery_only") return 0;
-    if (courier.weekly_price && courier.weekly_price > 0) return courier.weekly_price;
+    if (courier.weekly_price && Number(courier.weekly_price) > 0) return Number(courier.weekly_price);
     return getCityScooterWeeklyPrice(courier.city);
   }
 
@@ -198,16 +198,23 @@ export type TariffChange = { effective_from: string; old_price: number; new_pric
 export type TariffInput = number | { current: number; changes: TariffChange[] };
 
 export function currentWeeklyOf(t: TariffInput): number {
-  return typeof t === "number" ? t : t.current;
+  // Під час набору в полі тарифу weekly_price тимчасово — рядок ("2", "200"):
+  // приводимо до числа, інакше рядок трактувався як обʼєкт з історією і
+  // сторінка курʼєра падала ("This page couldn't load").
+  if (t && typeof t === "object") return Number(t.current) || 0;
+  return Number(t) || 0;
 }
 
 // Тижневий тариф, що діяв у конкретний день.
 export function tariffRateFn(t: TariffInput): (day: Date) => number {
-  if (typeof t === "number") return () => t;
-  const sorted = t.changes
+  if (!t || typeof t !== "object") {
+    const n = Number(t) || 0;
+    return () => n;
+  }
+  const sorted = (t.changes || [])
     .map(ch => ({ at: dayStart(new Date(ch.effective_from)).getTime(), old: Number(ch.old_price) || 0 }))
     .sort((a, b) => a.at - b.at);
-  const current = t.current;
+  const current = Number(t.current) || 0;
   return (day: Date) => {
     const x = dayStart(day).getTime();
     for (const ch of sorted) if (x < ch.at) return ch.old;

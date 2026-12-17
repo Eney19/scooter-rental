@@ -66,7 +66,9 @@ type Courier = {
   deposit_amount: number | null;
 };
 
-type Draft = { city: string; base: number; model: string; batteries: string[] };
+// depositOverride / rentalType — з профілю курʼєра, щоб при повторному
+// взятті показати завдаток так само, як його потім виставить оплата.
+type Draft = { city: string; base: number; model: string; batteries: string[]; depositOverride?: number | null; rentalType?: string | null };
 type BotState = { mode: "adv" | "react" | null; awaiting: "price" | null; draft: Draft | null };
 
 type CallbackQuery = {
@@ -525,19 +527,29 @@ function initialDraft(c: Courier): Draft {
     base,
     model: c.scooter_model && SCOOTER_MODELS.includes(c.scooter_model) ? c.scooter_model : SCOOTER_MODELS[0],
     batteries,
+    depositOverride: c.deposit_amount,
+    rentalType: c.rental_type,
   };
 }
 
 function editorView(mode: "adv" | "react", d: Draft): { text: string; rows: Keyboard } {
   const title = mode === "react" ? "🛵 Взяти скутер знову" : "✏️ Тариф і скутер";
+  // Повторне взяття = нова оренда, тож завдаток стягується знову.
+  const reactDeposit = mode === "react"
+    ? resolveDeposit({ city: d.city, rental_type: d.rentalType ?? null, deposit_amount: typeof d.depositOverride === "number" ? d.depositOverride : null }, true)
+    : 0;
   const text =
     `<b>${title}</b>\n\n` +
     (mode === "react" ? `📍 Місто: <b>${esc(d.city)}</b>\n` : "") +
     `💵 Оренда скутера: <b>${d.base} грн/тиж</b>\n` +
     `🛵 Модель: <b>${esc(d.model)}</b>\n` +
     `🔋 Акумулятор: <b>${batteriesText(d.batteries)}</b>\n\n` +
-    `Разом: <b>${draftTotal(d)} грн/тиж</b>\n\n` +
-    `Змініть потрібне або натисніть «Далі до оплати».`;
+    `Разом: <b>${draftTotal(d)} грн/тиж</b>\n` +
+    (reactDeposit > 0
+      ? `🔐 Завдаток: <b>${reactDeposit} грн</b> (одноразово, повертається при здачі скутера)\n` +
+        `\nДо оплати зараз: <b>${draftTotal(d) + reactDeposit} грн</b>\n`
+      : "") +
+    `\nЗмініть потрібне або натисніть «Далі до оплати».`;
   const rows: Keyboard = [];
   if (mode === "react") rows.push([{ text: "📍 Місто", callback_data: "c:ed:city" }]);
   rows.push([

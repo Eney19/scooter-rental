@@ -77,8 +77,15 @@ export async function shouldChargeDeposit(courierId: string): Promise<boolean> {
 
 // Викликати, коли кур'єр здає скутер (стає "неактивний") — закриваємо
 // поточний відкритий період оренди датою повернення.
-export async function closeRentalPeriod(courierId: string, endedAt: string = new Date().toISOString()): Promise<void> {
+// debtWrittenOff — сума боргу, анульована при здачі (показується в історії
+// оренди "Скутер здано, борг анульовано").
+export async function closeRentalPeriod(courierId: string, endedAt: string = new Date().toISOString(), debtWrittenOff?: number): Promise<void> {
   try {
+    const { data: open } = await supabaseAdmin
+      .from("rental_periods")
+      .select("id")
+      .eq("courier_id", courierId)
+      .is("ended_at", null);
     const { error } = await supabaseAdmin
       .from("rental_periods")
       .update({ ended_at: endedAt })
@@ -86,6 +93,13 @@ export async function closeRentalPeriod(courierId: string, endedAt: string = new
       .is("ended_at", null);
     if (error) {
       console.error("closeRentalPeriod error:", error);
+    }
+    if (debtWrittenOff !== undefined && open && open.length > 0) {
+      const { error: woError } = await supabaseAdmin
+        .from("rental_periods")
+        .update({ debt_written_off: debtWrittenOff })
+        .in("id", open.map(r => r.id));
+      if (woError) console.error("closeRentalPeriod debt_written_off error:", woError);
     }
   } catch (e) {
     console.error("closeRentalPeriod error:", e);

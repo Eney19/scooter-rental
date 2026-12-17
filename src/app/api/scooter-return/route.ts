@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { PDFDocument } from "pdf-lib";
 import { closeRentalPeriod } from "@/lib/rental-history";
+import { writeOffDebtOnReturn } from "@/lib/debt";
 
 function topY(top: number, pageHeight: number) {
   return pageHeight - top;
@@ -87,11 +88,15 @@ export async function POST(req: NextRequest) {
     const { data: urlData } = supabaseAdmin.storage.from("documents").getPublicUrl(fileName);
     const returnPdfUrl = urlData.publicUrl;
 
+    const now = new Date().toISOString();
+    // Здав скутер — увесь борг анулюється (записується в історію оренди).
+    const writtenOff = await writeOffDebtOnReturn(courierId, now);
+
     await supabaseAdmin
       .from("couriers")
       .update({
         status: "inactive",
-        return_signed_at: new Date().toISOString(),
+        return_signed_at: now,
         return_pdf_url: returnPdfUrl,
       })
       .eq("id", courierId);
@@ -102,7 +107,7 @@ export async function POST(req: NextRequest) {
       .eq("courier_id", courierId)
       .eq("status", "active");
 
-    await closeRentalPeriod(courierId);
+    await closeRentalPeriod(courierId, now, writtenOff);
 
     return NextResponse.json({ success: true, pdfUrl: returnPdfUrl });
   } catch (error) {

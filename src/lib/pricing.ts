@@ -222,6 +222,24 @@ export function tariffRateFn(t: TariffInput): (day: Date) => number {
   };
 }
 
+// Анулювання боргу при здачі скутера (couriers.ledger_reset_at): усе, що
+// було до здачі — і нараховане, і оплачене — більше не рахується. Повторна
+// оренда починається з нуля: від нової дати старту (або від першої оплати
+// після здачі) за поточним тарифом. Дата старту, що була ДО здачі, — це
+// стара оренда, тож її ігноруємо.
+export function applyLedgerReset<T extends { created_at: string }, S extends string | Date>(
+  payments: T[],
+  start: S | null | undefined,
+  resetAt: string | null | undefined
+): { payments: T[]; start: S | null } {
+  const r = resetAt ? new Date(resetAt).getTime() : NaN;
+  if (!Number.isFinite(r)) return { payments, start: start ?? null };
+  const kept = payments.filter(p => new Date(p.created_at).getTime() >= r);
+  const s = start ? new Date(start) : null;
+  const startIsNew = !!s && Number.isFinite(s.getTime()) && dayStart(s).getTime() >= dayStart(new Date(r)).getTime();
+  return { payments: kept, start: startIsNew ? (start as S) : null };
+}
+
 function dayStart(d: Date): Date {
   const copy = new Date(d);
   copy.setHours(0, 0, 0, 0);

@@ -5,7 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { getAdminRole, clearAdminRole, type AdminRole } from "@/lib/admin-auth";
 import AdminNav from "@/components/AdminNav";
-import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice, type TariffChange, type TariffInput } from "@/lib/pricing";
+import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice, type TariffChange, type TariffInput, applyLedgerReset } from "@/lib/pricing";
 
 type Courier = {
   id: string;
@@ -30,6 +30,8 @@ type Courier = {
   debt_since: string | null;
   debt_amount: number | null;
   debt_auto: boolean | null;
+  // Коли востаннє анульовано борг (здача скутера) — леджер рахує лише після цього.
+  ledger_reset_at?: string | null;
   no_penalty: boolean | null;
   registration_step: number | null;
   registration_attempts: number | null;
@@ -92,6 +94,7 @@ type RentalPeriod = {
   contract_signed_at: string | null;
   started_at: string;
   ended_at: string | null;
+  debt_written_off?: number | null;
 };
 
 // Жива (не застаріла) сума боргу: якщо борг рахується автоматично
@@ -120,7 +123,8 @@ function liveDebtAmount(c: Courier, payments: RecalcPaymentInput[], changes?: Ta
   if (c.debt_auto === false) return c.debt_amount ?? null;
   // Єдина формула боргу в усій системі: Нараховано (дні оренди × денна
   // ставка, від дати старту підписки) − Оплачено (історія платежів) + Пеня.
-  return calculateDebtLedger(tariffInput(c, changes), c.subscription_start_date, null, payments, !!c.no_penalty, resolveDeposit(c, true)).totalOwed;
+  const r = applyLedgerReset(payments, c.subscription_start_date, c.ledger_reset_at);
+  return calculateDebtLedger(tariffInput(c, changes), r.start, null, r.payments, !!c.no_penalty, resolveDeposit(c, true)).totalOwed;
 }
 
 // Скільки повних тижнів наперед оплачено, рахуючи від зараз до expires_at
@@ -274,11 +278,12 @@ export default function AdminCouriersPage() {
         setRecalcResult(null);
         return;
       }
+      const r = applyLedgerReset(courierPayments, selected.subscription_start_date, selected.ledger_reset_at);
       setRecalcResult(calculateDebtLedger(
         tariffInput(selected, tariffChangesByCourier[selected.id]),
-        selected.subscription_start_date,
+        r.start,
         selected.status === "inactive" ? selected.return_signed_at : null,
-        courierPayments,
+        r.payments,
         !!selected.no_penalty,
         resolveDeposit(selected, true)
       ));
@@ -334,7 +339,8 @@ export default function AdminCouriersPage() {
     const debtorPatches: { id: string; patch: Partial<Courier> }[] = [];
     for (const c of (data || []) as Courier[]) {
       if (c.status !== "debtor" || c.debt_auto === false || c.deleted_at || isPaused(c)) continue;
-      const ledger = calculateDebtLedger(tariffInput(c, tariffMap[c.id]), c.subscription_start_date, null, paymentsMap[c.id] || [], !!c.no_penalty, resolveDeposit(c, true));
+      const r = applyLedgerReset(paymentsMap[c.id] || [], c.subscription_start_date, c.ledger_reset_at);
+      const ledger = calculateDebtLedger(tariffInput(c, tariffMap[c.id]), r.start, null, r.payments, !!c.no_penalty, resolveDeposit(c, true));
       if (ledger.daysLate <= 0) continue;
       const debtSince = calculateDebtSince(ledger.paidThroughDate).toISOString();
       const sameSince = (c.debt_since || "").slice(0, 10) === debtSince.slice(0, 10);
@@ -393,7 +399,7 @@ export default function AdminCouriersPage() {
     try {
       const { data, error } = await supabase
         .from("rental_periods")
-        .select("id, city, scooter_model, battery_types, weekly_price, contract_signed_at, started_at, ended_at")
+        .select("*")
         .eq("courier_id", courierId)
         .order("started_at", { ascending: false });
       if (error) {
@@ -550,8 +556,10 @@ export default function AdminCouriersPage() {
   // якщо перерахована дата вже в минулому.
   async function resyncSubscriptionFromPayments(courier: Courier, payments: PaymentRecord[], startOverride?: string | null) {
     const courierId = courier.id;
-    const subscriptionStart = startOverride !== undefined ? startOverride : courier.subscription_start_date;
-    const successPayments = payments
+    // Оплати до здачі скутера (анульований борг) у поточну оренду не йдуть.
+    const reset = applyLedgerReset(payments, startOverride !== undefined ? startOverride : courier.subscription_start_date, courier.ledger_reset_at);
+    const subscriptionStart = reset.start;
+    const successPayments = reset.payments
       .filter(p => p.status === "success" && !isPenaltyPayment(p))
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     if (successPayments.length === 0) return;
@@ -857,7 +865,8 @@ export default function AdminCouriersPage() {
     const c = couriers.find(x => x.id === id) ?? (selected?.id === id ? selected : null);
     const patch: Record<string, unknown> = { no_penalty: value };
     if (c && c.status === "debtor" && c.debt_auto && c.debt_since) {
-      patch.debt_amount = calculateDebtLedger(tariffInput(c, tariffChangesByCourier[id]), c.subscription_start_date, null, paymentsForCourier(id), value, resolveDeposit(c, true)).totalOwed;
+      const r = applyLedgerReset(paymentsForCourier(id), c.subscription_start_date, c.ledger_reset_at);
+      patch.debt_amount = calculateDebtLedger(tariffInput(c, tariffChangesByCourier[id]), r.start, null, r.payments, value, resolveDeposit(c, true)).totalOwed;
     }
     const { error } = await supabase.from("couriers").update(patch).eq("id", id);
     if (error) {
@@ -1211,8 +1220,8 @@ export default function AdminCouriersPage() {
   async function handleReturnWithoutAct() {
     if (!selected) return;
     const confirmText = selected.rental_type === "battery_only"
-      ? `Здати акумулятор для ${selected.full_name}? Статус кур'єра одразу стане "Неактивний".`
-      : `Здати скутер без підпису Акту передачі для ${selected.full_name}? Статус кур'єра одразу стане "Неактивний".`;
+      ? `Здати акумулятор для ${selected.full_name}? Статус кур'єра одразу стане "Неактивний", увесь борг буде анульовано.`
+      : `Здати скутер без підпису Акту передачі для ${selected.full_name}? Статус кур'єра одразу стане "Неактивний", увесь борг буде анульовано.`;
     if (!confirm(confirmText)) {
       return;
     }
@@ -2246,6 +2255,11 @@ export default function AdminCouriersPage() {
                             <span>Договір підписано</span>
                             <span>{r.contract_signed_at ? new Date(r.contract_signed_at).toLocaleDateString("uk-UA") : "—"}</span>
                           </p>
+                          {r.ended_at && r.debt_written_off != null && (
+                            <p className="mt-1 rounded bg-emerald-50 border border-emerald-100 px-1.5 py-1 text-emerald-800">
+                              ✓ Скутер здано, борг анульовано{Number(r.debt_written_off) > 0 ? ` (${Number(r.debt_written_off)} грн)` : ""}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
@@ -2441,7 +2455,7 @@ export default function AdminCouriersPage() {
                   <p className="text-slate-300 text-sm">Платежів ще немає</p>
                 ) : (
                   <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {(() => { const paymentPeriods = computePaymentPeriods(courierPayments, tariffInput(selected, tariffChangesByCourier[selected.id]), selected.rental_type, selected.subscription_start_date); return courierPayments.map((p) => {
+                    {(() => { const resetView = applyLedgerReset(courierPayments, selected.subscription_start_date, selected.ledger_reset_at); const paymentPeriods = computePaymentPeriods(resetView.payments, tariffInput(selected, tariffChangesByCourier[selected.id]), selected.rental_type, resetView.start); return courierPayments.map((p) => {
                       const isFailed = p.status === "failed";
                       // Пеня — окремий платіж: без розбивки на скутер/дні.
                       const isPenalty = isPenaltyPayment(p);

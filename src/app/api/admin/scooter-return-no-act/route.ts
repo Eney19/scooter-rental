@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { closeRentalPeriod } from "@/lib/rental-history";
+import { writeOffDebtOnReturn } from "@/lib/debt";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,14 +21,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Кур'єра не знайдено" }, { status: 404 });
     }
 
+    const now = new Date().toISOString();
+    // Здав скутер — увесь борг анулюється (записується в історію оренди).
+    const writtenOff = await writeOffDebtOnReturn(courierId, now);
+
     await supabaseAdmin
       .from("couriers")
       .update({
         status: "inactive",
-        return_signed_at: new Date().toISOString(),
-        debt_since: null,
-        debt_amount: null,
-        debt_auto: false,
+        return_signed_at: now,
       })
       .eq("id", courierId);
 
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
       .eq("courier_id", courierId)
       .eq("status", "active");
 
-    await closeRentalPeriod(courierId);
+    await closeRentalPeriod(courierId, now, writtenOff);
 
     return NextResponse.json({ success: true });
   } catch (error) {

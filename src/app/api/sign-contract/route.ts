@@ -6,6 +6,7 @@ import { sendEmailChecked } from "@/lib/email";
 import { getAdminChatIds } from "@/lib/telegram";
 import { normalizePhone } from "@/lib/phone";
 import { getBatteryLabels, getBatteryWeeklyPrice } from "@/lib/pricing";
+import { storagePublicUrl } from "@/lib/env";
 
 // За замовчуванням на Hobby-тарифі Vercel функція обривається через 10с — цього
 // не вистачає на генерацію PDF (кілька fetch-запитів + рендеринг) і заливку в Storage.
@@ -101,7 +102,7 @@ export async function POST(req: NextRequest) {
     };
     const templateFile = templateFileMap[city] || "contract-template-lutsk.pdf";
 
-    const templateRes = await fetch("https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/templates/" + templateFile);
+    const templateRes = await fetch(storagePublicUrl("templates", templateFile));
     if (!templateRes.ok) throw new Error("Template not found");
     const templateBytes = await templateRes.arrayBuffer();
 
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
     pdfDoc.registerFontkit(fontkit);
     const pages = pdfDoc.getPages();
 
-    const fontRes = await fetch("https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/templates/Ubuntu-Regular.ttf");
+    const fontRes = await fetch(storagePublicUrl("templates", "Ubuntu-Regular.ttf"));
     const fontBytes = await fontRes.arrayBuffer();
     const font = await pdfDoc.embedFont(fontBytes);
 
@@ -171,7 +172,7 @@ export async function POST(req: NextRequest) {
 
     let fopSigImage2: Awaited<ReturnType<typeof pdfDoc.embedPng>> | null = null;
     try {
-      const fopSigRes = await fetch("https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/templates/signature-fop.png");
+      const fopSigRes = await fetch(storagePublicUrl("templates", "signature-fop.png"));
       if (fopSigRes.ok) {
         const fopSigBytes = await fopSigRes.arrayBuffer();
         const fopSigImage = await pdfDoc.embedPng(new Uint8Array(fopSigBytes));

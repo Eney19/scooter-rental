@@ -1,3 +1,4 @@
+import { IS_TEST_ENV } from "@/lib/env";
 // Керування GPS-трекером скутера (MT21) по SMS.
 //
 // Коди підтверджені з офіційної інструкції виробника (розділ "3.1 Vehicle
@@ -25,6 +26,11 @@ const SMS_GATEWAY_URL = "https://api.sms-gate.app/3rdparty/v1/messages";
 export type TrackerCommandResult = { ok: boolean; error?: string };
 
 async function sendTrackerSms(simPhone: string, text: string): Promise<TrackerCommandResult> {
+  // Тестове середовище: жодних команд справжнім трекерам скутерів.
+  if (IS_TEST_ENV) {
+    console.log("[test env] tracker SMS skipped:", simPhone, text);
+    return { ok: true };
+  }
   const login = process.env.SMS_GATEWAY_LOGIN;
   const password = process.env.SMS_GATEWAY_PASSWORD;
 

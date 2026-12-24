@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { PDFDocument } from "pdf-lib";
 import { closeRentalPeriod } from "@/lib/rental-history";
 import { writeOffDebtOnReturn } from "@/lib/debt";
+import { storagePublicUrl } from "@/lib/env";
 
 function topY(top: number, pageHeight: number) {
   return pageHeight - top;
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
 
     // Підпис ФОП (Наймодавець - Прийняв, права колонка x=330)
     try {
-      const fopSigRes = await fetch("https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/templates/signature-fop.png");
+      const fopSigRes = await fetch(storagePublicUrl("templates", "signature-fop.png"));
       if (fopSigRes.ok) {
         const fopSigBytes = await fopSigRes.arrayBuffer();
         const fopSigImage = await pdfDoc.embedPng(new Uint8Array(fopSigBytes));

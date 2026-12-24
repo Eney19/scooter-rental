@@ -6,6 +6,7 @@ import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { getAdminRole, clearAdminRole, type AdminRole } from "@/lib/admin-auth";
 import AdminNav from "@/components/AdminNav";
 import { getBatteryLabels, getBatteryWeeklyPrice, getWeeklyPrice, getDepositAmount, resolveDeposit, calculateDebtSince, calculateDebtLedger, type DebtLedger, type RecalcPaymentInput, BATTERY_OPTIONS, DEBT_PENALTY_PER_DAY, batteryAmountForLedger, computePaymentPeriods, computePaidThrough, isPenaltyPayment, getScooterWeeklyPrice, getCityScooterWeeklyPrice, type TariffChange, type TariffInput, applyLedgerReset } from "@/lib/pricing";
+import { storagePublicUrl } from "@/lib/env";
 
 type Courier = {
   id: string;
@@ -2356,7 +2357,7 @@ export default function AdminCouriersPage() {
                     return (
                       <a
                         key={kind}
-                        href={`https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/documents/${selected.id}/${fileName}`}
+                        href={storagePublicUrl("documents", `${selected.id}/${fileName}`)}
                         target="_blank"
                         className="block text-center border border-slate-200 text-slate-600 rounded-xl py-2 text-xs font-medium hover:bg-slate-50"
                       >

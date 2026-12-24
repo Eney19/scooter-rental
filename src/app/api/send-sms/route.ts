@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { normalizePhone } from "@/lib/phone";
+import { IS_TEST_ENV, TEST_SMS_CODE } from "@/lib/env";
 
 export async function POST(req: NextRequest) {
   try {
@@ -9,7 +10,7 @@ export async function POST(req: NextRequest) {
 
     if (!phone) return NextResponse.json({ success: false, error: "Телефон обов'язковий" });
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = IS_TEST_ENV ? TEST_SMS_CODE : Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
     await supabaseAdmin.from("signing_logs").insert({
@@ -18,6 +19,9 @@ export async function POST(req: NextRequest) {
       expires_at: expiresAt,
       used: false,
     });
+
+    // Тестове середовище: SMS не відправляємо, код завжди TEST_SMS_CODE.
+    if (IS_TEST_ENV) return NextResponse.json({ success: true, testMode: true });
 
     const token = process.env.TURBOSMS_TOKEN;
     const sender = process.env.TURBOSMS_SENDER || "MSG-UA";

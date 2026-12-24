@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { normalizePhone } from "@/lib/phone";
+import { IS_TEST_ENV } from "@/lib/env";
 
 // Запрошення в Telegram-бот через SMS. Бот не може написати людині першим
 // (Telegram це забороняє), тому надсилаємо курʼєру SMS з його особистим
@@ -28,6 +29,13 @@ export async function POST(req: NextRequest) {
     const phone = normalizePhone(courier.phone || "");
     if (!/^\+380\d{9}$/.test(phone)) {
       return NextResponse.json({ success: false, error: `Некоректний номер телефону: ${courier.phone || "—"}` }, { status: 400 });
+    }
+
+    // Тестове середовище: SMS не відправляємо, лише повертаємо посилання.
+    if (IS_TEST_ENV) {
+      const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "powerdrive_scooter_bot";
+      console.log("[test env] invite SMS skipped, link:", `https://t.me/${botUsername}?start=${courier.id}`);
+      return NextResponse.json({ success: true, testMode: true });
     }
 
     const token = process.env.TURBOSMS_TOKEN;

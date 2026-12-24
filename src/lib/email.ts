@@ -8,6 +8,7 @@
 // а код продовжував працювати так, ніби все відправилось успішно.
 import { Resend } from "resend";
 import type { CreateEmailOptions, CreateEmailRequestOptions } from "resend";
+import { IS_TEST_ENV } from "@/lib/env";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -15,6 +16,11 @@ export async function sendEmailChecked(
   payload: CreateEmailOptions,
   options?: CreateEmailRequestOptions
 ): Promise<{ ok: boolean; error: string | null }> {
+  // Тестове середовище: листи не відправляємо.
+  if (IS_TEST_ENV) {
+    console.log("[test env] email skipped:", payload.subject, "to:", payload.to);
+    return { ok: true, error: null };
+  }
   try {
     const { error } = await resend.emails.send(payload, options);
     if (error) {

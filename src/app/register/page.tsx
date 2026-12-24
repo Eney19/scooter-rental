@@ -4,6 +4,7 @@ import { supabase, supabaseAdmin } from "@/lib/supabase";
 import { BATTERY_OPTIONS, getBatteryWeeklyPrice } from "@/lib/pricing";
 import { normalizePhone } from "@/lib/phone";
 import SignaturePad from "signature_pad";
+import { storagePublicUrl } from "@/lib/env";
 
 type Step = 1 | 2 | 3;
 type FormState = {
@@ -25,7 +26,7 @@ const init: FormState = {
   weeklyPrice: "2400", scooterModel: "FADA Flit II", batteries: []
 };
 
-const CONTRACT_URL = "https://jaenpkdnhlcpyyzwlqui.supabase.co/storage/v1/object/public/templates/contract-template.pdf";
+const CONTRACT_URL = storagePublicUrl("templates", "contract-template.pdf");
 const PRIVACY_URL = "/privacy-policy";
 const WEEKLY_PRICES = ["1750", "2100", "2400", "2800"];
 const SCOOTER_MODELS = ["FADA Flit II", "Aima u1s", "Dominator A-9", "Crosser CR 21 Tank"];

@@ -7,6 +7,8 @@ import { supabase } from "@/lib/supabase";
 export default function ReturnScooterPage() {
   const params = useParams();
   const courierId = params.courierId as string;
+  // Одноразовий токен з QR, який показує менеджер в адмінці.
+  const [token, setToken] = useState("");
 
   const [courierName, setCourierName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -16,6 +18,10 @@ export default function ReturnScooterPage() {
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sigPadRef = useRef<SignaturePad | null>(null);
+
+  useEffect(() => {
+    setToken(new URLSearchParams(window.location.search).get("t") || "");
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -46,7 +52,7 @@ export default function ReturnScooterPage() {
     const res = await fetch("/api/scooter-return", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ courierId, signatureDataUrl }),
+      body: JSON.stringify({ courierId, signatureDataUrl, token }),
     });
     const data = await res.json();
     setSubmitting(false);
@@ -83,6 +89,17 @@ export default function ReturnScooterPage() {
               📄 Переглянути підписаний акт
             </a>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!token) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl p-8 text-center shadow-lg max-w-md w-full">
+          <h1 className="text-xl font-bold text-slate-900">Здача скутера — через менеджера</h1>
+          <p className="text-slate-500 mt-2">Щоб здати скутер, зверніться до менеджера PowerDrive: він покаже QR-код для підпису акту.</p>
         </div>
       </div>
     );

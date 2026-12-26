@@ -176,6 +176,8 @@ export default function AdminCouriersPage() {
   const [showTrash, setShowTrash] = useState(false);
   const [selected, setSelected] = useState<Courier | null>(null);
   const [showReturnQR, setShowReturnQR] = useState(false);
+  // Одноразовий токен для QR здачі з актом (діє 30 хв) — без нього посилання /return не працює.
+  const [returnToken, setReturnToken] = useState<string | null>(null);
   const [showReturnOptions, setShowReturnOptions] = useState(false);
   const [returnLoading, setReturnLoading] = useState(false);
   const [deletingIncomplete, setDeletingIncomplete] = useState(false);
@@ -1212,8 +1214,22 @@ export default function AdminCouriersPage() {
     setShowReturnOptions(true);
   }
 
-  function handleReturnWithAct() {
+  // Здати скутер може лише адмін/менеджер: QR містить одноразовий токен,
+  // який видається тут і діє 30 хвилин. Збережене раніше посилання
+  // /return/<id> без токена кур'єр сам використати не зможе.
+  async function handleReturnWithAct() {
     if (!selected) return;
+    const token = crypto.randomUUID().replace(/-/g, "");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const { error } = await supabase
+      .from("couriers")
+      .update({ return_token: token, return_token_expires_at: expiresAt })
+      .eq("id", selected.id);
+    if (error) {
+      alert(`Не вдалося створити посилання для здачі: ${error.message}`);
+      return;
+    }
+    setReturnToken(token);
     setShowReturnOptions(false);
     setShowReturnQR(true);
   }
@@ -1800,7 +1816,7 @@ export default function AdminCouriersPage() {
                   <p className="text-xs text-slate-500 mb-3">Кур'єр сканує QR-код і підписує акт повернення</p>
                   <div className="flex justify-center mb-3">
                     <QRCodeSVG
-                      value={`${typeof window !== "undefined" ? window.location.origin : ""}/return/${selected.id}`}
+                      value={`${typeof window !== "undefined" ? window.location.origin : ""}/return/${selected.id}?t=${returnToken ?? ""}`}
                       size={160}
                     />
                   </div>
@@ -2456,7 +2472,30 @@ export default function AdminCouriersPage() {
                   <p className="text-slate-300 text-sm">Платежів ще немає</p>
                 ) : (
                   <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {(() => { const resetView = applyLedgerReset(courierPayments, selected.subscription_start_date, selected.ledger_reset_at); const paymentPeriods = computePaymentPeriods(resetView.payments, tariffInput(selected, tariffChangesByCourier[selected.id]), selected.rental_type, resetView.start); return courierPayments.map((p) => {
+                    {(() => { const resetView = applyLedgerReset(courierPayments, selected.subscription_start_date, selected.ledger_reset_at); const paymentPeriods = computePaymentPeriods(resetView.payments, tariffInput(selected, tariffChangesByCourier[selected.id]), selected.rental_type, resetView.start);
+                    // Здачі скутера (кожен закритий період оренди) — окремими рядками
+                    // серед платежів, у хронологічному порядку (новіші зверху).
+                    type HistoryItem = { kind: "pay"; at: number; p: PaymentRecord } | { kind: "ret"; at: number; r: RentalPeriod };
+                    const historyItems: HistoryItem[] = [
+                      ...courierPayments.map(p => ({ kind: "pay" as const, at: new Date(p.created_at).getTime(), p })),
+                      ...rentalHistory.filter(r => r.ended_at).map(r => ({ kind: "ret" as const, at: new Date(r.ended_at as string).getTime(), r })),
+                    ].sort((a, b) => b.at - a.at);
+                    return historyItems.map((item) => {
+                      if (item.kind === "ret") {
+                        const r = item.r;
+                        const writtenOff = r.debt_written_off != null ? Number(r.debt_written_off) : null;
+                        return (
+                          <div key={`ret-${r.id}`} className="text-sm border-b border-slate-50 last:border-0 pb-2 last:pb-0">
+                            <p className="font-medium text-slate-900">{new Date(r.ended_at as string).toLocaleDateString("uk-UA")}</p>
+                            <p className="text-orange-700 text-xs font-medium">
+                              🛵 {r.scooter_model ? "Скутер здано" : "Акумулятор здано"}
+                              {writtenOff != null && <span className="text-emerald-700"> · борг анульовано{writtenOff > 0 ? ` (${writtenOff} грн)` : ""}</span>}
+                            </p>
+                            <p className="text-slate-400 text-xs">оренда з {new Date(r.started_at).toLocaleDateString("uk-UA")}</p>
+                          </div>
+                        );
+                      }
+                      const p = item.p;
                       const isFailed = p.status === "failed";
                       // Пеня — окремий платіж: без розбивки на скутер/дні.
                       const isPenalty = isPenaltyPayment(p);

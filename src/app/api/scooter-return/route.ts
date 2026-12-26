@@ -11,7 +11,7 @@ function topY(top: number, pageHeight: number) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { courierId, signatureDataUrl } = await req.json();
+    const { courierId, signatureDataUrl, token } = await req.json();
 
     if (!courierId || !signatureDataUrl) {
       return NextResponse.json({ success: false, error: "Відсутні дані" }, { status: 400 });
@@ -19,13 +19,30 @@ export async function POST(req: NextRequest) {
 
     const { data: courier, error: courierErr } = await supabaseAdmin
       .from("couriers")
-      .select("id, full_name")
+      .select("id, full_name, status, return_token, return_token_expires_at")
       .eq("id", courierId)
       .single();
 
     if (courierErr || !courier) {
       return NextResponse.json({ success: false, error: "Кур'єра не знайдено" }, { status: 404 });
     }
+
+    // Здати скутер можна лише за QR, який щойно показав адмін/менеджер
+    // (одноразовий токен на 30 хв). Кур'єр сам, зі збереженого посилання,
+    // здати не може.
+    const tokenOk =
+      typeof token === "string" && token.length > 0 &&
+      courier.return_token === token &&
+      !!courier.return_token_expires_at &&
+      new Date(courier.return_token_expires_at).getTime() > Date.now();
+    if (!tokenOk) {
+      return NextResponse.json({ success: false, error: "Посилання для здачі недійсне або застаріло. Попросіть менеджера показати новий QR-код." }, { status: 403 });
+    }
+    if (courier.status === "inactive") {
+      return NextResponse.json({ success: false, error: "Скутер вже здано." }, { status: 409 });
+    }
+    // Токен одноразовий — гасимо одразу.
+    await supabaseAdmin.from("couriers").update({ return_token: null, return_token_expires_at: null }).eq("id", courierId);
 
     // Шукаємо найновіший підписаний договір цього кур'єра напряму в Storage
     const { data: files, error: listErr } = await supabaseAdmin.storage

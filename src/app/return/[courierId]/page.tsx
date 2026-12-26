@@ -8,7 +8,9 @@ export default function ReturnScooterPage() {
   const params = useParams();
   const courierId = params.courierId as string;
   // Одноразовий токен з QR, який показує менеджер в адмінці.
-  const [token, setToken] = useState("");
+  // (Читаємо одразу: до завершення завантаження сторінка показує лише
+  // "Завантаження...", тож розбіжності серверного й клієнтського рендеру немає.)
+  const [token] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("t") || "" : ""));
 
   const [courierName, setCourierName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -18,10 +20,6 @@ export default function ReturnScooterPage() {
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sigPadRef = useRef<SignaturePad | null>(null);
-
-  useEffect(() => {
-    setToken(new URLSearchParams(window.location.search).get("t") || "");
-  }, []);
 
   useEffect(() => {
     async function load() {
